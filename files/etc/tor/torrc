@@ -3,6 +3,7 @@ User tor
 Log notice syslog
 DataDirectory /var/lib/tor
 ClientOnly 1
+DormantTimeoutEnabled 0
 ClientUseIPv6 1
 SocksPort 0
 TransPort [::]:9040

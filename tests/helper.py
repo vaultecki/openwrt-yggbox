@@ -8,6 +8,7 @@ import socket
 import struct
 import sys
 import threading
+import time
 
 
 def pipe(a, b):
@@ -108,4 +109,70 @@ def query(server, name, qtype="AAAA"):
     print("keine Antwort")
 
 
-{"proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])
+def transparent(path):
+    """Nimmt per nft umgeleitete Verbindungen an und reicht sie über connect_proxy weiter."""
+    def handle(c):
+        port, host = struct.unpack("!2xH4s8x", c.getsockopt(socket.SOL_IP, 80, 16))
+        u = socket.socket(socket.AF_UNIX)
+        u.connect(path)
+        u.sendall(f"CONNECT {socket.inet_ntoa(host)}:{port} HTTP/1.0\r\n\r\n".encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            d = u.recv(1)
+            if not d:
+                return c.close()
+            head += d
+        if b" 200" not in head.split(b"\r\n")[0]:
+            return c.close()
+        def copy(x, y):
+            try:
+                while d := x.recv(65536):
+                    y.sendall(d)
+            except OSError:
+                pass
+            for z in (x, y):
+                try:
+                    z.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+        threading.Thread(target=copy, args=(c, u), daemon=True).start()
+        copy(u, c)
+    s = socket.create_server(("0.0.0.0", 3129), backlog=200)
+    while True:
+        threading.Thread(target=handle, args=(s.accept()[0],), daemon=True).start()
+
+
+def ntp(server):
+    """Fragt einen Zeitserver und gibt Stratum und Abweichung aus."""
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    s.connect((server, 123))
+    s.send(b"\x23" + bytes(47))
+    r = s.recv(100)
+    print("stratum", r[1], "abweichung", round(struct.unpack(">I", r[40:44])[0] - 2208988800 - time.time()))
+
+
+def dhcpv6():
+    """Zustandslose DHCPv6-Anfrage, gibt angebotene Zeitserver (Option 56) aus."""
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.bind(("::", 546))
+    s.settimeout(5)
+    duid = b"\0\3\0\1" + os.urandom(6)
+    msg = b"\x0babc" + struct.pack(">HH", 1, len(duid)) + duid + struct.pack(">HHHH", 6, 4, 56, 23) + struct.pack(">HHH", 8, 2, 0)
+    s.sendto(msg, ("ff02::1:2", 547, 0, socket.if_nametoindex("eth0")))
+    r, pos = s.recv(2000), 4
+    while pos + 4 <= len(r):
+        code, n = struct.unpack(">HH", r[pos:pos + 4])
+        if code == 56:
+            print(ipaddress.ip_address(r[pos + 8:pos + 24]))
+        pos += 4 + n
+
+
+def connect(server, target):
+    """Versucht CONNECT über den Proxy einer Box und gibt die Statuszeile aus."""
+    s = socket.create_connection((server, 9055), 5)
+    s.sendall(f"CONNECT {target} HTTP/1.0\r\n\r\n".encode())
+    print(s.recv(100).split(b"\r\n")[0].decode())
+
+
+{"transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])

@@ -49,13 +49,17 @@ delete network.ygg_mesh2g.interface
 add_list network.ygg_mesh2g.interface='mesh2g'
 
 set dhcp.lan.dhcpv4='disabled'
-set dhcp.lan.dhcpv6='disabled'
+set dhcp.lan.dhcpv6='server'
+set dhcp.lan.dhcpv6_na='0'
+set dhcp.lan.dhcpv6_pd='0'
+delete dhcp.lan.ntp
+add_list dhcp.lan.ntp='$ADMIN_ADDRESS'
 set dhcp.lan.ra='server'
 set dhcp.lan.ra_default='2'
 delete dhcp.lan.ra_flags
-add_list dhcp.lan.ra_flags='none'
+add_list dhcp.lan.ra_flags='other-config'
 set system.@system[0].hostname='$HOSTNAME-$(echo "$pub" | cut -c1-6)'
-set system.ntp.enable_server='1'
+set system.ntp.enabled='0'
 EOF
 
 # DNS für Clients macht yggbox-dns. Die Box selbst fragt den DNS des WAN, denn

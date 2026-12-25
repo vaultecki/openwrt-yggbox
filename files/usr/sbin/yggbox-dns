@@ -245,7 +245,7 @@ function control_send(line, cb) {
 		s.send('AUTHENTICATE\r\n');
 	}
 	push(control.queue, cb);
-	if (!control.sock.send(line + '\r\n'))
+	if (!control.sock.send(line + '\r\n', socket.MSG_NOSIGNAL))
 		control_close();
 }
 

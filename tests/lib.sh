@@ -22,18 +22,31 @@ check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "
 deny() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then bad "$d"; else ok "$d"; fi; }
 in_box() { ip netns exec "$1" chroot "$T/$1" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin "${@:2}"; }
 
-for ns in a b ca cb wlan inet; do ip netns add $ns; ip -n $ns link set lo up; done
+# TOPO=kette: a - b - c - d, nur a und d haben Internet. Sonst: a = b doppelt verbunden.
+BOXES="a b"; NS="a b ca cb wlan inet"
+[ "${TOPO:-}" = kette ] && { BOXES="a b c d"; NS="a b c d ca cb cc cd inet inet2"; }
+for ns in $NS; do ip netns add $ns; ip -n $ns link set lo up; done
 link() { ip link add "$2" netns "$1" type veth peer name "$4" netns "$3"; }
+for b in $BOXES; do link $b eth0 c$b eth0; done
 link a mesh5g b mesh5g
-link a mesh2g b mesh2g
-link a eth0 ca eth0
-link b eth0 cb eth0
-link a ap5g wlan eth0
 link a eth1 inet eth0
-ip -n b link add eth1 type dummy
-for c in ca cb wlan inet; do ip -n $c link set eth0 up; done
-ip -n inet addr add 198.51.100.1/24 dev eth0
-ip -n inet addr add 2001:db8::1/64 dev eth0 nodad
+if [ "${TOPO:-}" = kette ]; then
+	link b mesh2g c mesh2g
+	link c mesh5g d mesh5g
+	link d eth1 inet2 eth0
+else
+	link a mesh2g b mesh2g
+	link a ap5g wlan eth0
+	ip -n b link add eth1 type dummy
+fi
+for c in $NS; do
+	case $c in ?) continue;; esac
+	ip -n $c link set eth0 up
+	case $c in inet*)
+		ip -n $c addr add 198.51.100.1/24 dev eth0
+		ip -n $c addr add 2001:db8::1/64 dev eth0 nodad;;
+	esac
+done
 
 cat >"$T/start.sh" <<'S'
 #!/bin/sh
@@ -61,6 +74,7 @@ uci commit
 mv /etc/config/wireless /tmp/wireless.fertig
 uci set network.mesh5g.device=mesh5g
 uci set network.mesh2g.device=mesh2g
+if [ -d /sys/class/net/eth1 ]; then
 uci set network.wan=interface
 uci set network.wan.device=eth1
 uci set network.wan.proto=static
@@ -71,6 +85,7 @@ uci set network.wan6.device=eth1
 uci set network.wan6.proto=static
 uci set network.wan6.ip6addr=2001:db8::2/64
 uci set network.wan6.ip6gw=2001:db8::1
+else uci -q delete network.wan; uci -q delete network.wan6; fi
 [ -d /sys/class/net/ap5g ] && uci add_list network.@device[0].ports=ap5g
 uci commit
 # Weiterleitung einschalten wie beim echten Start, sonst wären die Sperrtests wertlos
@@ -83,21 +98,21 @@ while :; do yggbox-dns fd79:6762:6f78::1 br-lan 5; sleep 1; done &
 odhcpd & uhttpd -f -h /www -p '[::]:80' &
 wait
 S
-for b in a b; do
+for b in $BOXES; do
 	mkdir "$T/$b"
 	tar -xzf build/images/test-x86/*x86-64-generic-rootfs.tar.gz -C "$T/$b" --exclude='./dev/*' 2>/dev/null
 	for d in null zero urandom random; do touch "$T/$b/dev/$d"; mount --bind /dev/$d "$T/$b/dev/$d"; done
 	mkdir -p "$T/$b/dev/net"; touch "$T/$b/dev/net/tun"; mount --bind /dev/net/tun "$T/$b/dev/net/tun"
 	mount --rbind /proc "$T/$b/proc"
 	# Resolver aus dem Arbeitsverzeichnis, dann muss man nicht jedes Mal neu bauen
-	cp files/usr/sbin/yggbox-dns "$T/$b/usr/sbin/yggbox-dns"
+	cp files/usr/sbin/* "$T/$b/usr/sbin/"
 	cp "$T/start.sh" "$T/$b/start.sh"
 	ip netns exec $b sh -c "mount -t sysfs sysfs '$T/$b/sys' && exec chroot '$T/$b' /bin/sh /start.sh" >"$T/$b.log" 2>&1 &
 done
 ygg() { in_box "$1" yggdrasilctl -json -endpoint=unix:///tmp/yggdrasil/ygg.sock "$2"; }
 wait_for() { local n=0; until "${@:2}" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt $(( $1 * 2 )) ] && return 1; sleep 0.5; done; }
 two_links() { local p; p="$(ygg a getpeers | grep -A1 '"remote"' | grep -B1 '"up": true')"; [[ $p == *mesh5g* && $p == *mesh2g* ]]; }
-client_ip() { ip -n "$1" -6 addr show dev eth0 scope global | grep -oE '3[0-9a-f]{2}:[0-9a-f:]+' | head -n1; }
+client_ip() { ip -n "$1" -6 addr show dev eth0 scope global | grep -oP 'inet6 \K3[0-9a-f]{2}:[0-9a-f:]+' | head -n1; }
 
 summary() {
 	if [ -n "${KEEP_LOG:-}" ] || [ $fail != 0 ]; then
@@ -107,10 +122,11 @@ summary() {
 	fi
 	exit $fail
 }
+[ "${TOPO:-}" = kette ] && return 0
 check "Boxen peeren über beide Meshes" wait_for 20 two_links
 wait_for 15 sh -c "ip -n ca -6 addr show dev eth0 | grep -q 'inet6 3' && ip -n cb -6 addr show dev eth0 | grep -q 'inet6 3'"
 A="$(client_ip ca)"; B="$(client_ip cb)"
-BOXB="$(in_box b ip -6 addr show dev ygg | grep -oE '2[0-9a-f]{2}:[0-9a-f:]+' | head -n1)"
+BOXB="$(in_box b ip -6 addr show dev ygg | grep -oP 'inet6 \K2[0-9a-f]{2}:[0-9a-f:]+' | head -n1)"
 ADM=fd79:6762:6f78::1
 echo "        Client a: $A  Client b: $B  Box b: $BOXB"
 echo "        $(ygg a getpeers | grep -oE '"priority": [0-9]+' | sort | tr '\n' ' ')"

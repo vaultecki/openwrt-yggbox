@@ -33,3 +33,7 @@ ssh_keys = [
 # iperf3-Port für andere im Ygg-Netz schließen:
 #[test]
 #iperf = false
+
+# Eigenen Internetanschluss nicht für den Tor-Zugang anderer Boxen hergeben:
+#[tor]
+#share = false

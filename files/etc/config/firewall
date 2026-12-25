@@ -101,12 +101,29 @@ config rule
 	option dest_port '53'
 	option target 'ACCEPT'
 
+# Zugang für Boxen ohne Internetanschluss: Uhrzeit, Austausch und Tor-Proxy
 config rule
-	option name 'LAN-NTP'
+	option name 'Ygg-Zeit-Austausch'
+	option src 'ygg'
+	option family 'ipv6'
+	option proto 'udp'
+	option dest_port '123 9054'
+	option target 'ACCEPT'
+
+config rule
+	option name 'Ygg-Tor-Proxy'
+	option src 'ygg'
+	option family 'ipv6'
+	option proto 'tcp'
+	option dest_port '9055'
+	option target 'ACCEPT'
+
+config rule
+	option name 'LAN-NTP-DHCPv6'
 	option src 'lan'
 	option family 'ipv6'
 	option proto 'udp'
-	option dest_port '123'
+	option dest_port '123 547'
 	option target 'ACCEPT'
 
 config rule

@@ -81,6 +81,7 @@ def main():
         "ADMIN_ADDRESS": cfg["admin"]["address"],
         "SINGLE_PORT": dev.get("single_port", ""),
         "PEERS": " ".join(cfg["yggdrasil"]["peers"]) if cfg["yggdrasil"]["public_peers"] else "",
+        "SHARE_TOR": int(cfg["tor"]["share"]),
         "TEST_IPERF": int(cfg["test"]["iperf"]),
     }
     (overlay / "etc/yggbox/build.conf").write_text(

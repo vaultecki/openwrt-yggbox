@@ -1,0 +1,41 @@
+#!/bin/sh /etc/rc.common
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Uhr der Box und Zeitserver für LAN und Yggdrasil. Ersetzt OpenWrts sysntpd, weil
+# die Quellen im Betrieb wechseln: Mit eigenem Anschluss sind es die Server aus
+# /etc/config/system, sonst Boxen, die yggbox-gate gefunden hat.
+
+START=57
+USE_PROCD=1
+
+start_service() {
+	local server servers
+	servers="$(cat /tmp/yggbox/ntp 2>/dev/null)"
+	[ -n "$servers" ] || servers="$(uci -q get system.ntp.server)"
+	[ -n "$servers" ] || return 0
+
+	procd_open_instance
+	procd_set_param command /usr/sbin/ntpd -n -N -l -S /usr/sbin/ntpd-hotplug
+	for server in $servers; do
+		procd_append_param command -p "$server"
+	done
+	procd_set_param respawn 3600 5 0
+	if [ -x /sbin/ujail ] && [ -e /etc/capabilities/ntpd.json ]; then
+		procd_add_jail ntpd ubus
+		procd_add_jail_mount /usr/sbin/ntpd-hotplug
+		procd_add_jail_mount /usr/share/libubox/jshn.sh
+		procd_add_jail_mount /usr/bin/env
+		procd_add_jail_mount /usr/bin/jshn
+		procd_add_jail_mount /bin/ubus
+		procd_set_param capabilities /etc/capabilities/ntpd.json
+		procd_set_param user ntp
+		procd_set_param group ntp
+		procd_set_param no_new_privs 1
+	fi
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger system
+}

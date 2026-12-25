@@ -5,17 +5,19 @@
 > über ygg oder tor
 
 Status 25.12.2026: Der Generator baut Images mit Mesh, Yggdrasil, Tor und eigener Namensauflösung. Netz,
-Firewall, Resolver und Tor sind in virtuellen Boxen getestet, **auf echter Hardware noch nichts**. Eine Box ohne
-Internetanschluss kommt bisher nur ins Ygg-Netz, nicht zu Tor (Meilenstein 6).
+Firewall, Resolver und Tor sind in virtuellen Boxen getestet, **auf echter Hardware noch nichts**. Das gilt auch
+für Boxen ohne Internetanschluss: Sie holen sich Tor-Zugang und Uhrzeit bei anderen Boxen.
 
 ## Bauen und testen
 
 ```
 ./build.sh                    # alle Geräte aus devices/
 ./build.sh glinet_gl-mt3000   # nur eines
-./build.sh test-x86           # Testsystem für die beiden nächsten Zeilen
+./build.sh test-x86           # Testsystem für die folgenden Zeilen
 tests/run.sh                  # Peering, Sperren, Funkausfall
 tests/tor.sh                  # Resolver und Tor, braucht Internet
+tests/gate.sh                 # vier Boxen: Tor und Zeit ohne Anschluss, braucht Internet
+tests/gate.sh anschluss       # dasselbe, am Ende verliert eine Box ihr Internet
 ```
 
 Eigene Einstellungen wie SSH-Schlüssel kommen in eine `local.toml`:
@@ -100,13 +102,14 @@ Grundsatz: Fällt Tor oder Yggdrasil aus, gibt es keine Verbindung statt einer d
 | LAN | `200::/7` | direkt über Yggdrasil, nie über Tor; gilt auch für Ygg-Adressen aus öffentlichem DNS |
 | LAN, TCP | sonstige Ziele | Umleitung auf Tor |
 | LAN, DNS (Port 53) | beliebig | Umleitung auf den Resolver der Box |
+| LAN, NTP (Port 123) | außer `200::/7` | Umleitung auf den Zeitserver der Box |
 | LAN, DNS über TLS (Port 853) | beliebig | reject |
 | LAN, sonstiges UDP/ICMP | außerhalb | reject, damit Clients schnell auf TCP zurückfallen |
 | Yggdrasil | LAN | offen, Clients sind erreichbar |
-| Yggdrasil | Box | gesperrt außer ICMPv6 und DNS für die eigenen Namen, später Tor-Zugang für Nachbarboxen; keine Verwaltung |
+| Yggdrasil | Box | gesperrt außer ICMPv6, DNS für die eigenen Namen, NTP und dem [Tor-Zugang](#tor-und-uhrzeit-ohne-internetanschluss) (UDP 9054, TCP 9055); keine Verwaltung |
 | Yggdrasil, LAN | über die Box ins WAN | gesperrt |
 | Mesh | Box | nur, was Yggdrasil zum Peering braucht |
-| LAN | Box | nur IPv6: DNS, NTP, ICMPv6; Verwaltung nur per Kabel |
+| LAN | Box | nur IPv6: DNS, NTP, DHCPv6 (nur Auskunft, keine Adressen), ICMPv6; Verwaltung nur per Kabel |
 | Box selbst | WAN | braucht DHCP, NTP, Tor, Ygg-Peers und DNS zu deren Auflösung; wird nicht eigens beschränkt |
 
 Erreichbar heißt: weltweit und ohne schützendes NAT, siehe [Vertrauensmodell](#vertrauensmodell).
@@ -163,18 +166,31 @@ nirgends anmelden, aber mDNS (Avahi, Bonjour) sprechen. Weitergegeben werden nur
 - Tor löst nur A, AAAA und PTR auf, also keine MX-, TXT- oder SRV-Einträge.
 - mDNS bleibt im eigenen LAN und wird nicht ins Mesh weitergeleitet.
 
-## Tor für Boxen ohne Internetanschluss
+## Tor und Uhrzeit ohne Internetanschluss
 
-Bei einem Freifunk-artigen Netz ist das der Normalfall. Vorschlag:
+Bei einem Freifunk-artigen Netz haben viele Boxen keinen eigenen Anschluss. Jede Box hat trotzdem ihren eigenen
+Tor-Client. Der Dienst [yggbox-gate](files/usr/sbin/yggbox-gate) sucht ihm einen Weg nach draußen:
 
-- Jede Box hat einen eigenen Tor-Client. Ohne WAN geht er über einen Proxy auf der Ygg-Adresse einer Box
-  mit WAN hinaus. Diese sieht nur verschlüsselten Tor-Verkehr.
-- Der Proxy lässt nur Verbindungen zu bekannten Tor-Relays zu und ist kein allgemeiner Internetzugang.
-- Boxen mit WAN müssen ohne zentrales Verzeichnis gefunden werden. Idee: Jede Box fragt ihre direkten
-  Nachbarn, und diese geben bekannte Zugänge mit Entfernung und Ablaufzeit weiter. Dafür brauchen
-  wir vermutlich eigene Software.
-- Diese Angaben sind ungeprüft, eine böswillige Nachbarbox kann falsche einspeisen. Was das bedeutet, steht im
-  nächsten Abschnitt.
+- **Zugang** ist eine Box, deren Tor über den eigenen Anschluss läuft. Sie bietet auf ihrer Ygg-Adresse einen Proxy
+  an, der nur zu Tor-Relays aus dem aktuellen Verzeichnis verbindet. Ein allgemeiner Internetzugang ist das nicht.
+- **Finden.** Jede Box fragt alle 30 Sekunden ihre direkten Mesh-Nachbarn (UDP 9054). Die nennen die Zugänge, die
+  sie kennen, mit Entfernung und Alter. So spricht sich ein Zugang bis zu 8 Boxen weit herum. Nach 3 Minuten ohne
+  Lebenszeichen wird er vergessen.
+- **Auswählen.** Der eigene Anschluss geht vor, sonst der nächste bekannte Zugang. Die Box bleibt dabei, bis er
+  ausfällt, weil jeder Wechsel laufende Verbindungen trennt.
+- **Wechseln.** Es zählt, ob Tor wirklich Antworten bekommt. Bleiben sie 90 Sekunden aus oder antwortet der Zugang
+  30 Sekunden nicht, ist der nächste dran, und der alte bleibt 10 Minuten gesperrt. Hört ein Weg stumm auf zu
+  funktionieren, fällt das erst auf, wenn Tor etwas sendet, und dauert dann etwas länger. Auch eine Box, deren
+  Internetanschluss ausfällt, weicht so auf andere aus.
+- **Begrenzung.** Höchstens 100 Verbindungen je Zugang, 12 je Box. Wer seinen Anschluss nicht teilen will, setzt
+  `share = false` unter `[tor]`.
+
+**Uhrzeit.** Router haben meist keine Uhr mit Batterie, und Tor braucht eine richtige Zeit. Boxen mit Internet
+nehmen die üblichen NTP-Server, die anderen fragen bis zu drei bekannte Zugänge. Yggdrasil selbst braucht keine
+richtige Uhr, das Finden klappt also auch vorher. Clients bekommen die Zeit immer von ihrer Box: Sie kündigt sich
+per DHCPv6 an, und Anfragen an fremde Zeitserver landen ebenfalls bei ihr.
+
+Den aktuellen Stand zeigt `cat /tmp/yggbox/status` auf der Box.
 
 ## Vertrauensmodell
 
@@ -185,7 +201,9 @@ Clients müssen sich selbst schützen.
 |---|---|---|
 | Teilnehmer im Ygg-Netz | Clients direkt ansprechen, bei öffentlichen Peers weltweit | nur die Firewall des Geräts. NAS, Drucker und Ähnliches gehören nicht in dieses Netz |
 | Nachbarbox im Mesh | Verkehr verwerfen, bremsen, Umfang und Zeitpunkte beobachten | Inhalte zwischen Boxen verschlüsselt Yggdrasil. Gegen Störung hilft nur ein anderer Weg |
-| Nachbarbox, die einen Tor-Zugang anbietet (Meilenstein 6) | falsche Zugänge oder Entfernungen melden, um Verkehr anzuziehen oder ins Leere zu leiten | Tor prüft seine Gegenstellen selbst, mitlesen kann sie nicht. Boxen müssen Zugänge selbst testen und bei Ausfall wechseln |
+| Box, die einen Tor-Zugang anbietet | sehen, welche Box wann wie viel Tor-Verkehr hat; falsche Zugänge oder Entfernungen melden, um Verkehr anzuziehen oder ins Leere zu leiten | Tor prüft seine Gegenstellen selbst, mitlesen kann sie nicht. Bei Ausfall wechselt die Box. Wer viele falsche Zugänge meldet, kann die Suche trotzdem aufhalten |
+| Box, die die Uhrzeit liefert | Boxen ohne Anschluss eine falsche Zeit geben. Tor verbindet sich dann nicht, und die Prüfung von Zertifikaten wird unzuverlässig | bis zu drei Quellen, aber kein echter Schutz: Lügen alle oder gibt es nur eine, gilt deren Zeit |
+| Gast, der den Tor-Zugang benutzt | über den Anschluss des Betreibers Tor-Relays erreichen | nur Relays, begrenzte Verbindungen, abschaltbar. Im Internet erscheint die Adresse eines Tor-Exits |
 | Betreiber der eigenen Box | alles sehen, was nicht selbst verschlüsselt ist, und die Software ändern | HTTPS, Tor Browser, Yggdrasil auf dem eigenen Gerät |
 | Jemand in Funkreichweite | offenes WLAN mitlesen oder ein gleichnamiges WLAN ohne Tor aufspannen | dasselbe. Der Name „yggbox“ beweist nichts |
 
@@ -241,7 +259,7 @@ devices/             ein Profil je Gerät: Target, Profilname, Radios, Zusatzpak
 files/               Dateien fürs Image: Firewall, Ersteinrichtung
 render.py            prüft die Einstellungen und füllt files/
 build.sh             ImageBuilder laden, prüfen, Templates füllen, bauen
-tests/               zwei virtuelle Boxen: run.sh fürs Netz, tor.sh für Resolver und Tor
+tests/               virtuelle Boxen: run.sh fürs Netz, tor.sh für Resolver und Tor, gate.sh für Boxen ohne Anschluss
 ```
 
 - Ein Image je Gerätetyp, gleich für alle Betreiber. Der Ygg-Schlüssel entsteht beim ersten Start, liegt also nie im Image.
@@ -285,9 +303,7 @@ Sperren. Bis zur eigenen Seite (Meilenstein 7) gibt es nur sie.
 ## Offene Fragen
 
 - Lesbare Namen über ALFIS von Anfang an oder später? Vorschlag: später, erst RAM-Bedarf messen.
-- Zeit: Die Box ist schon Zeitserver für ihr LAN, kündigt sich aber nicht an. Später per DHCPv6 ankündigen und
-  UDP 123 zur Box umleiten. Boxen ohne Internetanschluss brauchen selbst eine Quelle im Netz, denn Tor braucht
-  eine richtige Uhr. Vielleicht per mDNS/Avahi zu finden.
+- Falsche Uhrzeit von böswilligen Boxen erkennen, etwa durch Vergleich mit dem Tor-Verzeichnis?
 
 ## Lizenz
 

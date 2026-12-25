@@ -1,0 +1,510 @@
+#!/usr/bin/ucode
+// SPDX-FileCopyrightText: 2026 ecki
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Findet für Boxen ohne Internetanschluss einen Weg zu Tor und zu einer Uhr.
+//
+// Jede Box fragt ihre direkten Mesh-Nachbarn, welche Zugänge sie kennen, und gibt
+// die Antworten weiter. Ein Zugang ist eine Box mit Internetanschluss, deren Tor
+// läuft. Sie bietet einen Proxy an, der nur zu bekannten Tor-Relays verbindet, und
+// ihre Uhrzeit. Mitlesen kann sie nicht, sie sieht nur verschlüsselten Tor-Verkehr.
+//
+// Nachbarn können lügen. Deshalb zählt am Ende nur, ob Tor über einen Zugang
+// wirklich Verbindungen bekommt. Sonst ist nach kurzer Zeit der nächste dran.
+'use strict';
+
+import * as fs from 'fs';
+import * as socket from 'socket';
+import * as uloop from 'uloop';
+import * as ubus from 'ubus';
+
+const SHARE = ARGV[0] != '0';           // eigenen Anschluss für Nachbarn anbieten
+const PATIENCE = +(ARGV[1] ?? 90);      // so viele Sekunden darf Tor ohne Verbindung sein
+const PORT_INFO = 9054, PORT_PROXY = 9055;
+const TOR_CONTROL = '/var/lib/tor/control';
+const YGG_ADMIN = '/tmp/yggdrasil/ygg.sock';
+const DIR = '/tmp/yggbox';
+const TICK = 5000;
+const MAX_AGE = 180, MAX_HOPS = 8, MAX_KNOWN = 32, MAX_SEND = 8;
+const MAX_CONNS = 100, MAX_PER_BOX = 12, CHUNK = 32768;
+const NOSIG = socket.MSG_NOSIGNAL;
+const STREAM = socket.SOCK_STREAM | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC;
+const EAGAIN = 11, EINPROGRESS = 115;
+
+let own = null, wan = false;
+let neighbours = {};                    // Adresse -> true
+let known = {};                         // Zugang -> { hops, seen, via }
+let bad = {};                           // Zugang -> gesperrt bis
+let current = null;                     // 'direct', Adresse oder null
+let since = 0, good = 0, alive = 0, progress = 0;
+let bytes_in = 0, bytes_out = 0;        // Tors Zähler, als zuletzt etwas ankam     // Zeitpunkte zum aktuellen Zugang
+let relays = null, relays_at = 0;
+let info = null, proxy = null;          // Sockets samt Handle
+let conns = 0, per_box = {}, open = {}, next_id = 0;
+
+function log(msg) { warn(`${msg}\n`); }
+function now() { return clock(true)[0]; }   // läuft weiter, auch wenn die Uhr gestellt wird
+function mkaddr(address, port) { return { family: socket.AF_INET6, address, port }; }
+
+// Normalisierte Ygg-Adresse eines Knotens (200::/8) oder null
+function ygg(s) {
+	let a = type(s) == 'string' ? iptoarr(s) : null;
+	return length(a) == 16 && a[0] == 2 ? arrtoip(a) : null;
+}
+
+function serving() {
+	return SHARE && current == 'direct' && relays && good && now() - good < 60;
+}
+
+// --- Tor --------------------------------------------------------------------------
+
+let tor = { sock: null, queue: [], buf: '', base: '' };
+
+function tor_close() {
+	tor.h?.delete();
+	tor.sock?.close();
+	let q = tor.queue;
+	tor = { sock: null, queue: [], buf: '', base: '' };
+	current = null;                     // ein neuer Tor-Prozess kennt den Zugang nicht mehr
+	good = 0;
+	for (let job in q)
+		job.cb(null);
+}
+
+// cb(zeilen) nach der vollständigen Antwort, each(zeile) schon währenddessen
+function tor_send(line, cb, each) {
+	if (!tor.sock)
+		return cb(null);
+	push(tor.queue, { cb, each, lines: [], data: false });
+	if (!tor.sock.send(line + '\r\n', NOSIG))
+		tor_close();
+}
+
+function tor_line(line) {
+	let job = tor.queue[0];
+	if (!job)
+		return;
+	if (job.data && line == '.') {
+		job.data = false;
+		return;
+	}
+	if (job.each)
+		job.each(line);
+	else if (length(job.lines) < 1000)
+		push(job.lines, line);
+	if (job.data)
+		return;
+	let sep = substr(line, 3, 1);
+	if (sep == '+')
+		job.data = true;
+	else if (sep == ' ') {
+		shift(tor.queue);
+		job.cb(job.lines, line);
+	}
+}
+
+function tor_connect() {
+	let s = socket.create(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC);
+	if (!s?.connect({ family: socket.AF_UNIX, path: TOR_CONTROL }))
+		return s?.close();
+	tor.sock = s;
+	tor.h = uloop.handle(s, () => {
+		let data = s.recv(65536);
+		if (!length(data))
+			return tor_close();
+		let parts = split(tor.buf + data, '\r\n');
+		tor.buf = pop(parts);
+		for (let l in parts)
+			tor_line(l);
+	}, uloop.ULOOP_READ);
+	tor_send('AUTHENTICATE', () => {});
+	// Proxy aus der torrc des Betreibers gilt weiter für die direkte Verbindung
+	tor_send('GETCONF HTTPSProxy', (lines) => {
+		let m = match(lines?.[0] ?? '', /^250 HTTPSProxy=(.+)$/);
+		tor.base = m && !match(m[1], /^\[2[0-9a-f:]+\]:9055$/) ? m[1] : '';
+	});
+}
+
+function use(gate) {
+	let value = gate == 'direct' ? tor.base : `[${gate}]:${PORT_PROXY}`;
+	let conf = length(value) ? `HTTPSProxy="${value}"` : 'HTTPSProxy';
+	// Beim Wechsel kurz abschalten: Das trennt alte Verbindungen und beendet Tors Wartezeiten
+	if (current || gate != 'direct')
+		tor_send(`SETCONF DisableNetwork=1 ${conf}`, () => {});
+	else
+		tor_send(`SETCONF ${conf}`, () => {});
+	tor_send('SETCONF DisableNetwork=0', () => {});
+	log(gate == 'direct' ? 'Tor direkt über den eigenen Anschluss'
+	                     : `Tor über ${gate}, ${known[gate]?.hops} Sprünge entfernt`);
+	current = gate;
+	since = alive = now();
+	good = progress = 0;
+}
+
+function check_tor() {
+	let established = false, silent = false;
+	// Solange der Start vorankommt, etwa über ein langsames Mesh, zählt das als Lebenszeichen
+	tor_send('GETINFO status/bootstrap-phase', (lines) => {
+		let p = +(match(lines?.[0] ?? '', /PROGRESS=([0-9]+)/)?.[1] ?? 0);
+		if (p > progress && p < 100)
+			since = now();
+		progress = max(p, progress);
+	});
+	tor_send('GETINFO status/circuit-established', (lines) => {
+		established = lines?.[0] == '250-status/circuit-established=1';
+	});
+	// Tor hält Verbindungen noch lange für lebendig, wenn der Weg dahinter tot ist.
+	// Deshalb: Wird gesendet, muss auch etwas zurückkommen.
+	tor_send('GETINFO traffic/read traffic/written', (lines) => {
+		let r = +(split(lines?.[0] ?? '', '=')[1] ?? 0), w = +(split(lines?.[1] ?? '', '=')[1] ?? 0);
+		if (r != bytes_in || w < bytes_out) {
+			bytes_in = r;
+			bytes_out = w;
+		}
+		silent = w - bytes_out > 2500;
+		// Bei Verdacht nachhelfen: Auf einen neuen Pfad muss das erste Relay antworten
+		if (w - bytes_out > 1000)
+			tor_send('EXTENDCIRCUIT 0', () => {});
+	});
+	tor_send('GETINFO orconn-status', (lines) => {
+		let up = 0, all = 0;
+		for (let l in lines ?? []) {
+			if (match(l, / CONNECTED$/))
+				up++;
+			if (match(l, / (NEW|LAUNCHED|CONNECTED)$/))
+				all++;
+		}
+		// Ohne jede Verbindung ruht Tor nur
+		if (established && !silent && (up || !all))
+			good = now();
+	});
+	if (current == 'direct' && good && SHARE && (!relays || now() - relays_at > 3600)) {
+		let list = {}, n = 0, ip;
+		relays_at = now();
+		tor_send('GETINFO ns/all', () => {
+			if (n > 100)
+				relays = list;
+			else
+				relays_at = 0;
+		}, (l) => {
+			let f = split(l, ' ');
+			if (f[0] == 'r' && length(f) >= 7) {
+				list[`${f[-3]}:${f[-2]}`] = true;
+				n++;
+			}
+			else if (f[0] == 'a' && (ip = match(f[1] ?? '', /^\[([0-9a-f:]+)\]:([0-9]+)$/)))
+				list[`${arrtoip(iptoarr(ip[1]))}:${ip[2]}`] = true;
+		});
+	}
+}
+
+// --- Proxy für Nachbarn -----------------------------------------------------------
+
+function conn_close(c) {
+	if (!open[c.id])
+		return;
+	delete open[c.id];
+	conns--;
+	if (--per_box[c.from] <= 0)
+		delete per_box[c.from];
+	c.timer?.cancel();
+	for (let side in [ c.a, c.b ]) {
+		side?.h?.delete();
+		side?.s.close();
+	}
+}
+
+let conn_event;
+
+// Von einer Seite wird nur gelesen, solange die andere alles abgenommen hat
+function conn_watch(c, side, other) {
+	let flags = (length(other.out) || side.eof ? 0 : uloop.ULOOP_READ) | (length(side.out) ? uloop.ULOOP_WRITE : 0);
+	if (flags == side.flags)
+		return;
+	side.h?.delete();
+	side.h = null;
+	side.flags = flags;
+	if (flags)
+		side.h = uloop.handle(side.s, () => conn_event(c, side, other), flags);
+}
+
+function conn_flush(side) {
+	if (!length(side.out))
+		return true;
+	let n = side.s.send(side.out, NOSIG);
+	if (n == null)
+		return socket.error(true) == EAGAIN;
+	side.out = substr(side.out, n);
+	return true;
+}
+
+conn_event = function(c, side, other) {
+	if (!open[c.id])
+		return;
+	if (!conn_flush(side))
+		return conn_close(c);
+	if (!length(other.out) && !side.eof) {
+		let data = side.s.recv(CHUNK);
+		if (data == null && socket.error(true) != EAGAIN)
+			return conn_close(c);
+		if (data == '')
+			side.eof = true;
+		else if (data != null) {
+			other.out = data;
+			if (!conn_flush(other))
+				return conn_close(c);
+		}
+	}
+	if ((side.eof && !length(other.out)) || (other.eof && !length(side.out)))
+		return conn_close(c);
+	conn_watch(c, side, other);
+	conn_watch(c, other, side);
+};
+
+function conn_refuse(c, status) {
+	c.a.s.send(`HTTP/1.0 ${status}\r\n\r\n`, NOSIG);
+	conn_close(c);
+}
+
+function conn_request(c) {
+	let data = c.a.s.recv(1024);
+	if (!length(data))
+		return conn_close(c);
+	c.head += data;
+	let end = index(c.head, '\r\n\r\n');
+	if (end < 0)
+		return length(c.head) > 1024 ? conn_close(c) : null;
+	let target = split(c.head, ' ')[1] ?? '', colon = rindex(target, ':');
+	let host = iptoarr(replace(substr(target, 0, max(colon, 0)), /[\[\]]/g, ''));
+	let port = substr(target, colon + 1);
+	if (substr(c.head, 0, 8) != 'CONNECT ' || !host || !relays?.[`${arrtoip(host)}:${port}`])
+		return conn_refuse(c, '403 Nur Tor-Relays');
+	let family = length(host) == 4 ? socket.AF_INET : socket.AF_INET6;
+	let s = socket.create(family, STREAM);
+	if (!s)
+		return conn_refuse(c, '503 Ausgelastet');
+	c.b = { s, out: substr(c.head, end + 4) };
+	c.a.h.delete();
+	c.a.h = null;
+	if (!s.connect({ family, address: arrtoip(host), port: +port }) && socket.error(true) != EINPROGRESS)
+		return conn_refuse(c, '502 Nicht erreichbar');
+	c.b.h = uloop.handle(s, () => {
+		if (!open[c.id])
+			return;
+		if (s.getopt(socket.SOL_SOCKET, socket.SO_ERROR) != 0)
+			return conn_refuse(c, '502 Nicht erreichbar');
+		c.timer.cancel();
+		c.timer = null;
+		c.b.h.delete();
+		c.b.h = null;
+		c.a.out = 'HTTP/1.0 200 OK\r\n\r\n';
+		conn_watch(c, c.a, c.b);
+		conn_watch(c, c.b, c.a);
+	}, uloop.ULOOP_WRITE);
+}
+
+function proxy_accept() {
+	let peer = {}, s = proxy.s.accept(peer, socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC);
+	if (!s)
+		return;
+	let from = peer.address;
+	if (!serving() || conns >= MAX_CONNS || (per_box[from] ?? 0) >= MAX_PER_BOX)
+		return s.close();
+	let c = { id: `c${++next_id}`, from, head: '', a: { s, out: '' } };
+	open[c.id] = c;
+	conns++;
+	per_box[from] = (per_box[from] ?? 0) + 1;
+	c.timer = uloop.timer(15000, () => conn_close(c));
+	c.a.h = uloop.handle(s, () => conn_request(c), uloop.ULOOP_READ);
+}
+
+// --- Austausch mit Nachbarn -------------------------------------------------------
+
+function by_distance() {
+	return sort(keys(known), (a, b) => known[a].hops - known[b].hops || (a < b ? -1 : 1));
+}
+
+function info_send(to, msg) {
+	info?.s.send(sprintf('%J', msg), NOSIG, mkaddr(to, PORT_INFO));
+}
+
+function learn(from, gates) {
+	let t = now();
+	for (let g in slice(gates, 0, MAX_SEND)) {
+		if (type(g) != 'array')
+			continue;
+		let addr = ygg(g[0]), hops = g[1], age = g[2];
+		if (!addr || addr == own || type(hops) != 'int' || type(age) != 'int')
+			continue;
+		if (hops < 0 || hops >= MAX_HOPS || age < 0 || age > MAX_AGE)
+			continue;
+		if ((hops == 0) != (addr == from))   // für sich selbst spricht nur die Box selbst
+			continue;
+		let e = known[addr], seen = t - age;
+		if (!e && length(known) >= MAX_KNOWN)
+			continue;
+		if (!e || e.via == from || hops + 1 < e.hops || seen > e.seen + 60)
+			known[addr] = { hops: hops + 1, seen: max(seen, e?.via == from ? e.seen : 0), via: from };
+	}
+}
+
+function info_receive() {
+	let peer = {}, data = info.s.recv(2000, 0, peer), msg, from = ygg(peer.address);
+	if (!length(data) || !from)
+		return;
+	try { msg = json(data); } catch (e) { return; }
+	if (type(msg) != 'object' || msg.yggbox != 1)
+		return;
+	if (msg.ask) {
+		let t = now(), gates = serving() ? [ [ own, 0, 0 ] ] : [];
+		for (let a in by_distance())
+			if (known[a].via != from && a != from && length(gates) < MAX_SEND)
+				push(gates, [ a, known[a].hops, t - known[a].seen ]);
+		return info.s.send(sprintf('%J', { yggbox: 1, gates }), NOSIG, peer);
+	}
+	if (type(msg.gates) != 'array')
+		return;
+	if (from == current && length(filter(msg.gates, (g) => type(g) == 'array' && ygg(g[0]) == from && g[1] == 0)))
+		alive = now();
+	if (neighbours[from])
+		learn(from, msg.gates);
+}
+
+let admin_busy = null;
+
+function find_neighbours() {
+	if (admin_busy)
+		return;
+	let s = socket.create(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC);
+	if (!s?.connect({ family: socket.AF_UNIX, path: YGG_ADMIN }))
+		return s?.close();
+	let buf = '', job = admin_busy = {};
+	function done() {
+		job.h.delete();
+		job.t.cancel();
+		s.close();
+		admin_busy = null;
+	}
+	job.t = uloop.timer(3000, done);
+	job.h = uloop.handle(s, () => {
+		let data = s.recv(65536), r;
+		buf += data ?? '';
+		try { r = json(buf); } catch (e) { return length(data) && length(buf) < 1048576 ? null : done(); }
+		done();
+		neighbours = {};
+		for (let p in r?.response?.peers ?? []) {
+			// Nur Nachbarn im Mesh, keine öffentlichen Peers aus dem Internet
+			let a = p.up && match(p.remote ?? '', /\[fe80:/) ? ygg(p.address) : null;
+			if (a)
+				neighbours[a] = true;
+		}
+	}, uloop.ULOOP_READ);
+	s.send('{"request":"getpeers"}\n', NOSIG);
+}
+
+// --- Entscheiden ------------------------------------------------------------------
+
+function read_network() {
+	let bus = ubus.connect(), found = false;
+	for (let i in bus?.call('network.interface', 'dump')?.interface ?? []) {
+		if (i.interface == 'ygg')
+			own ??= ygg(i['ipv6-address']?.[0]?.address);
+		else if (i.up)
+			for (let r in i.route ?? [])
+				if (r.mask == 0 && (r.target == '0.0.0.0' || r.target == '::'))
+					found = true;
+	}
+	bus?.disconnect();
+	wan = found;
+}
+
+function decide() {
+	let t = now();
+	for (let a in keys(known))
+		if (t - known[a].seen > MAX_AGE)
+			delete known[a];
+	for (let a in keys(bad))
+		if (bad[a] <= t)
+			delete bad[a];
+	if (!tor.sock)
+		return;
+	let all = [ ...(wan ? [ 'direct' ] : []), ...by_distance() ];
+	if (current) {
+		let dead = current == 'direct' ? !wan : t - alive > 30;
+		if (dead || t - max(since, good) > PATIENCE) {
+			bad[current] = t + 600;
+			log(`${current} liefert keine Verbindung`);
+		}
+	}
+	let usable = filter(all, (a) => !bad[a]);
+	if (current && !bad[current] && (current == 'direct' || usable[0] != 'direct'))
+		return;
+	// Sind alle durchgefallen, den am längsten gesperrten noch einmal versuchen
+	let next = usable[0] ?? sort(all, (a, b) => bad[a] - bad[b])[0];
+	if (!next) {
+		current = null;
+		return;
+	}
+	// Auch derselbe Weg wird neu aufgebaut, das räumt tote Verbindungen ab
+	delete bad[next];
+	use(next);
+}
+
+let last_ntp = null;
+
+function publish() {
+	// Ohne funktionierenden Anschluss kommt die Uhrzeit von den nächsten Zugängen
+	let ntp = !current || current == 'direct' ? '' : join(' ', slice(by_distance(), 0, 3));
+	if (ntp != last_ntp) {
+		fs.writefile(`${DIR}/ntp`, ntp);
+		if (last_ntp != null || ntp != '')
+			system([ '/etc/init.d/yggbox-ntp', 'restart' ]);
+		last_ntp = ntp;
+	}
+	let t = now();
+	fs.writefile(`${DIR}/status.neu`, sprintf('%J\n', {
+		wan, current, connected: !!(good && t - good < 30), serving: !!serving(), connections: conns,
+		neighbours: keys(neighbours),
+		gates: map(by_distance(), (a) => ({ address: a, hops: known[a].hops, age: t - known[a].seen, bad: !!bad[a] }))
+	}));
+	fs.rename(`${DIR}/status.neu`, `${DIR}/status`);
+}
+
+function open_socket(kind, port, cb) {
+	let s = socket.create(socket.AF_INET6, kind | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC);
+	s?.setopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, true);
+	if (!s?.bind(mkaddr(own, port)) || (kind == socket.SOCK_STREAM && !s.listen(32))) {
+		s?.close();
+		return null;
+	}
+	return { s, h: uloop.handle(s, cb, uloop.ULOOP_READ) };
+}
+
+let round = 0, tick;
+tick = uloop.timer(1, () => {
+	tick.set(TICK);
+	read_network();
+	if (!tor.sock)
+		tor_connect();
+	if (own) {
+		info ??= open_socket(socket.SOCK_DGRAM, PORT_INFO, info_receive);
+		if (SHARE)
+			proxy ??= open_socket(socket.SOCK_STREAM, PORT_PROXY, proxy_accept);
+		// Solange nichts bekannt ist öfter fragen, sonst alle 30 Sekunden
+		if (round % 6 == 0 || !length(known)) {
+			find_neighbours();
+			for (let a in keys(neighbours))
+				info_send(a, { yggbox: 1, ask: 1 });
+		}
+		if (current && current != 'direct')
+			info_send(current, { yggbox: 1, ask: 1 });
+	}
+	check_tor();
+	decide();
+	publish();
+	round++;
+});
+
+fs.mkdir(DIR);
+uloop.init();
+uloop.run();
