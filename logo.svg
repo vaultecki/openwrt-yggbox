@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="6 6 244 244" role="img" aria-label="yggbox">
   <!-- SPDX-FileCopyrightText: 2026 ecki -->
   <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
-  <!-- Eine Box, deren innere Kanten ein Y und einen Baum bilden; die Ecken sind Mesh-Knoten -->
+  <!-- A box whose inner edges form a Y and a tree; the corners are mesh nodes -->
   <g stroke="#0f4a3c" stroke-width="8" stroke-linejoin="round">
     <path fill="#2fa37c" d="M128 28 214.6 78 128 128 41.4 78z"/>
     <path fill="#1c7d5f" d="M41.4 78 128 128V228L41.4 178z"/>
