@@ -5,11 +5,14 @@
 'require rpc';
 'require poll';
 'require dom';
+'require ui';
 
 // Texte stehen immer in Listen: Einen bloßen String setzt LuCI als HTML ein,
 // und Teile der Daten stammen von fremden Boxen.
 
 const callStatus = rpc.declare({ object: 'yggbox', method: 'status' });
+const callCheck = rpc.declare({ object: 'yggbox', method: 'update_check' });
+const callInstall = rpc.declare({ object: 'yggbox', method: 'update_install' });
 const BANDS = { '5g': '5 GHz', '2g': '2,4 GHz' };
 
 function table(head, rows, empty) {
@@ -70,6 +73,30 @@ function link(box, band) {
 	return !other || l.priority < other.priority ? [ E('strong', {}, [ text + ' (aktiv)' ]) ] : text;
 }
 
+function install(version) {
+	ui.showModal('Version %s installieren?'.format(version), [
+		E('p', {}, [ 'Die Box lädt das Image über Tor, das kann einige Minuten dauern. Danach startet sie neu und ist ' +
+			'mehrere Minuten weg. Einstellungen und Adresse bleiben erhalten. Nicht vom Strom trennen.' ]),
+		E('div', { 'class': 'right' }, [
+			E('button', { 'class': 'btn', 'click': ui.hideModal }, [ 'Abbrechen' ]), ' ',
+			E('button', { 'class': 'btn cbi-button-positive', 'click': () => callInstall().then(ui.hideModal) }, [ 'Installieren' ])
+		])
+	]);
+}
+
+function updates(s) {
+	const u = s.update, busy = [ 'checking', 'loading', 'installing' ].includes(u?.state);
+	const buttons = [ E('button', { 'class': 'btn cbi-button', 'disabled': busy || null, 'click': () => callCheck() }, [ 'Jetzt suchen' ]) ];
+	if (u?.available && !busy)
+		buttons.push(' ', E('button', { 'class': 'btn cbi-button-positive', 'click': () => install(u.available) },
+			[ 'Version %s installieren'.format(u.available) ]));
+	return [
+		[ 'Version', s.yggbox ?? '–' ],
+		[ 'Updates', u ? '%s (%s)'.format(u.message, new Date(u.time * 1000).toLocaleString()) : 'seit dem Start noch nicht gesucht' ],
+		[ '', L.hasViewPermission() ? buttons : '' ]
+	];
+}
+
 function render(s) {
 	const t = s.tor, up = s.peers.filter(p => p.up).length;
 	const net = [
@@ -95,6 +122,7 @@ function render(s) {
 		section('Funk', table([ 'Band', 'Zustand', 'Kanal', 'WLAN', 'Mesh-ID' ],
 			Object.values(s.radios).map(r => [ BANDS[r.band], radioState(r),
 				r.channel ? '%d, %d MHz'.format(r.channel, r.width) : '–', r.ssid ?? '–', r.mesh_id ?? '–' ]))),
+		section('yggbox', table(null, updates(s))),
 		section('Box', table(null, [
 			[ 'Name', s.hostname ?? '–' ],
 			[ 'Laufzeit', '%t'.format(s.uptime) ],

@@ -4,7 +4,7 @@
 #
 # Tor arbeitet im RAM, um den Flash zu schonen. Seine Einstiegsknoten (Guards)
 # soll es aber über Neustarts behalten, ständig neue schwächen die Anonymität.
-# Gesichert wird höchstens einmal am Tag, siehe /etc/crontabs/root.
+# Gesichert wird höchstens einmal am Tag, der Aufruf steht in /etc/crontabs/root.
 
 START=49
 SAVED=/etc/yggbox/tor-state

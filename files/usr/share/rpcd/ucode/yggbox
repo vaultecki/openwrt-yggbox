@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 ecki
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Liefert der LuCI-Seite „yggbox“ den Zustand der Box. Ändert nichts.
+// Liefert der LuCI-Seite „yggbox“ den Zustand der Box und stößt Updates an.
 'use strict';
 
 import * as fs from 'fs';
@@ -119,7 +119,10 @@ function status() {
 	// Ohne laufenden Dienst bliebe die alte Datei liegen
 	if (gate && time() - (fs.stat('/tmp/yggbox/status')?.mtime ?? 0) > 60)
 		gate = null;
+	let update = null, build = fs.readfile('/etc/yggbox/build.conf') ?? '';
+	try { update = json(fs.readfile('/tmp/yggbox/update.json')); } catch (e) {}
 	return {
+		yggbox: match(build, /YGGBOX_VERSION=([0-9.]+)/)?.[1], update,
 		hostname: uci.get_first('system', 'system', 'hostname'),
 		version: match(fs.readfile('/etc/openwrt_release') ?? '', /DISTRIB_RELEASE='([^']*)'/)?.[1],
 		uptime: int(clock(true)[0]),
@@ -132,4 +135,13 @@ function status() {
 	};
 }
 
-return { yggbox: { status: { call: status } } };
+// Läuft im Hintergrund weiter, den Verlauf zeigt status
+function update(what) {
+	return () => ({ result: system(`/usr/sbin/yggbox-update ${what} </dev/null >/dev/null 2>&1 &`) == 0 });
+}
+
+return { yggbox: {
+	status: { call: status },
+	update_check: { call: update('check') },
+	update_install: { call: update('install') }
+} };

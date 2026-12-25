@@ -6,6 +6,7 @@
 			"uci": [ "network", "system", "wireless", "yggbox" ]
 		},
 		"write": {
+			"ubus": { "yggbox": [ "update_check", "update_install" ] },
 			"uci": [ "network", "system", "wireless", "yggbox" ]
 		}
 	}

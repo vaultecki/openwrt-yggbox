@@ -37,3 +37,10 @@ ssh_keys = [
 # Eigenen Internetanschluss nicht für den Tor-Zugang anderer Boxen hergeben:
 #[tor]
 #share = false
+
+# Updates aus eigener Quelle. Der Schlüssel kommt aus ./release.py key.
+# Als url geht auch ein Server im Ygg-Netz, z. B. "http://[201:...]/yggbox".
+#[update]
+#url = "https://github.com/ich/mein-yggbox/releases/latest/download"
+#keys = ["RWQ..."]
+#auto = true

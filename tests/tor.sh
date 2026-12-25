@@ -32,7 +32,7 @@ N
 leaks() { ip netns exec inet nft list counter netdev t leck | grep -oE 'packets [0-9]+'; }
 ip netns exec inet python3 "$H" forward 198.51.100.1 3128 "$PROXY" &
 # Im Namespace gibt es nur root, sonst dieselbe Konfiguration wie auf der Box
-grep -vE '^(User|Log) ' "$T/a/etc/tor/torrc" >"$T/a/tmp/torrc"
+grep -vE '^(User|Log) ' "$T/a/etc/yggbox/torrc" >"$T/a/tmp/torrc"
 printf 'HTTPSProxy 198.51.100.1:3128\nLog notice stdout\n' >>"$T/a/tmp/torrc"
 mkdir -p -m 0700 "$T/a/tmp/lib/tor"
 start_tor() { in_box a tor -f /tmp/torrc >"$T/tor.log" 2>&1 & }
@@ -70,6 +70,8 @@ is "fremder DNS-Server wird umgeleitet" "$VIRT" Q ca 2001:4860:4860::8888 exampl
 is "öffentlicher Name mit Ygg-Adresse bleibt direkt" '^0 301:abcd::1$' Q ca $ADM 301-abcd--1.sslip.io
 is "unbekannter Name" '^3$' Q ca $ADM gibt-es-nicht.example.org
 is "github.com ist über Tor abrufbar" '^301$' web github.com 80 -o /dev/null -w '%{http_code}' http://github.com/
+box_tor() { for _ in 1 2 3; do in_box a curl -qfsSL -m 25 --proto =https --proxy socks5h://127.0.0.1:9050 https://check.torproject.org/api/ip && return; done; }
+is "Box lädt selbst über Tor, wie yggbox-update" '"IsTor":true' box_tor
 is "das Ziel sieht einen Tor-Exit" '"IsTor":true' web check.torproject.org 443 https://check.torproject.org/api/ip
 ONION=duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion
 # curl weigert sich bei .onion, deshalb direkt zur virtuellen Adresse

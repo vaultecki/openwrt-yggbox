@@ -1,11 +1,12 @@
-# yggbox: nur Client, für die Umleitung aus dem LAN und den eigenen Resolver
+# yggbox: nur Client, für die Umleitung aus dem LAN, den eigenen Resolver und Updates.
+# Kommt immer aus dem Image. Eigene Ergänzungen: Dateien in /etc/tor/torrc.d/
 User tor
 Log notice syslog
 DataDirectory /var/lib/tor
 ClientOnly 1
 DormantTimeoutEnabled 0
 ClientUseIPv6 1
-SocksPort 0
+SocksPort 127.0.0.1:9050
 TransPort [::]:9040
 DNSPort 127.0.0.1:9053
 ControlSocket /var/lib/tor/control

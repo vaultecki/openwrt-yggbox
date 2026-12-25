@@ -76,10 +76,14 @@ return view.extend({
 		maps.push(m);
 
 		m = new form.Map('yggbox');
-		s = m.section(form.NamedSection, 'main', 'yggbox', 'Tor');
-		o = s.option(form.Flag, 'share_tor', 'Zugang teilen',
+		s = m.section(form.NamedSection, 'main', 'yggbox', 'Tor und Updates');
+		o = s.option(form.Flag, 'share_tor', 'Tor-Zugang teilen',
 			'Boxen ohne Internet erreichen Tor über diesen Anschluss. Sie kommen damit nur zu Tor-Relays.');
 		o.default = '1';
+		o.rmempty = false;
+		o = s.option(form.Flag, 'auto_update', 'Updates automatisch',
+			'Installiert signierte Updates nachts von selbst, die Box startet dabei neu. Ausgeschaltet sucht sie nur ' +
+			'danach, installiert wird auf der Statusseite.');
 		o.rmempty = false;
 		maps.push(m);
 

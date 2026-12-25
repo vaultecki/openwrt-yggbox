@@ -55,6 +55,11 @@ in_box a ubus call network reload
 check "Abschalten entfernt ihn" wait_for 15 peers 0
 check "Mesh kommt danach wieder" wait_for 20 two_links
 check "abgemeldet als Abschalter sichtbar" [ "$(get 's["public_peers"]')" = False ]
+is "Version" "$(grep -oP '^version = "\K[^"]+' yggbox.toml | head -n1)" get 's["yggbox"]'
+is "Updatesuche ohne Anmeldung verweigert" 'Access denied|"result":\[6\]' rpc $NONE yggbox update_check
+is "Updatesuche wird angestoßen" '"result":true' rpc "$SID" yggbox update_check
+sleep 1
+is "und meldet ihr Ergebnis" 'keine Update-Quelle' get 's["update"]["message"]'
 for f in status settings; do
 	is "Seite $f wird ausgeliefert" 'view.extend' ip netns exec ca curl -gs "http://[$ADM]/luci-static/resources/view/yggbox/$f.js"
 done
@@ -77,6 +82,7 @@ uloop.run();
 S
 	in_box a ucode /tmp/system.uc &
 	in_box a sh -c '. /etc/uci-defaults/luci-i18n-base-de'
+	echo '{ "state": "available", "message": "Version 9.9.9 ist verfügbar", "available": "9.9.9", "time": 1798227471 }' >"$T/a/tmp/yggbox/update.json"
 	echo "Browser-Zugang: $BROWSER"
 	ip netns exec ca python3 "$(dirname "$(readlink -f "$0")")/helper.py" web "$BROWSER" "$ADM" 80
 fi

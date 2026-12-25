@@ -17,6 +17,7 @@ für die LuCI-Seite und für Boxen ohne Internetanschluss, die sich Tor-Zugang u
 tests/run.sh                  # Peering, Sperren, Funkausfall
 tests/tor.sh                  # Resolver und Tor, braucht Internet
 tests/luci.sh                 # Statusdienst und Schalter der LuCI-Seite
+tests/update.sh               # Updates: Signatur, Installation, was erhalten bleibt
 tests/gate.sh                 # vier Boxen: Tor und Zeit ohne Anschluss, braucht Internet
 tests/gate.sh anschluss       # dasselbe, am Ende verliert eine Box ihr Internet
 ```
@@ -111,7 +112,7 @@ Grundsatz: Fällt Tor oder Yggdrasil aus, gibt es keine Verbindung statt einer d
 | Yggdrasil, LAN | über die Box ins WAN | gesperrt |
 | Mesh | Box | nur, was Yggdrasil zum Peering braucht |
 | LAN | Box | nur IPv6: DNS, NTP, DHCPv6 (nur Auskunft, keine Adressen), ICMPv6; Verwaltung nur per Kabel |
-| Box selbst | WAN | braucht DHCP, NTP, Tor, Ygg-Peers und DNS zu deren Auflösung; wird nicht eigens beschränkt |
+| Box selbst | WAN | braucht DHCP, NTP, Tor (auch für Updates), Ygg-Peers und DNS zu deren Auflösung; wird nicht eigens beschränkt |
 
 Erreichbar heißt: weltweit und ohne schützendes NAT, siehe [Vertrauensmodell](#vertrauensmodell).
 
@@ -140,7 +141,7 @@ Ein kleiner eigener Resolver ([yggbox-dns](files/usr/sbin/yggbox-dns), in `ucode
 4. Anfragen nach A bekommen eine leere Antwort, lokale Endungen wie `.lan` verlassen die Box nicht.
 
 Tors eigenes Automapping für alle Namen reicht nicht, weil es Ygg-Adressen verdecken würde. Die Einstellungen
-stehen in [torrc](files/etc/tor/torrc), die Umleitung in [tor.nft](files/etc/yggbox/tor.nft).
+stehen in [torrc](files/etc/yggbox/torrc), die Umleitung in [tor.nft](files/etc/yggbox/tor.nft.in).
 
 Der Resolver hält höchstens 4096 Zuordnungen und verdrängt die am längsten unbenutzten. Nach einem Tor-Neustart
 sind alle weg, Antworten gelten deshalb nur 60 Sekunden. Tor arbeitet im RAM. Seine Einstiegsknoten werden
@@ -205,11 +206,18 @@ Clients müssen sich selbst schützen.
 | Box, die einen Tor-Zugang anbietet | sehen, welche Box wann wie viel Tor-Verkehr hat; falsche Zugänge oder Entfernungen melden, um Verkehr anzuziehen oder ins Leere zu leiten | Tor prüft seine Gegenstellen selbst, mitlesen kann sie nicht. Bei Ausfall wechselt die Box. Wer viele falsche Zugänge meldet, kann die Suche trotzdem aufhalten |
 | Box, die die Uhrzeit liefert | Boxen ohne Anschluss eine falsche Zeit geben. Tor verbindet sich dann nicht, und die Prüfung von Zertifikaten wird unzuverlässig | bis zu drei Quellen, aber kein echter Schutz: Lügen alle oder gibt es nur eine, gilt deren Zeit |
 | Gast, der den Tor-Zugang benutzt | über den Anschluss des Betreibers Tor-Relays erreichen | nur Relays, begrenzte Verbindungen, abschaltbar. Im Internet erscheint die Adresse eines Tor-Exits |
+| Wer das Image gebaut oder veröffentlicht hat | alles, was der Betreiber kann, auf jeder Box mit diesem Image, und bei jedem Update erneut | das Image [selbst bauen](#bauen-und-testen), mit eigenem Schlüssel und eigener Update-Quelle |
 | Betreiber der eigenen Box | alles sehen, was nicht selbst verschlüsselt ist, und die Software ändern | HTTPS, Tor Browser, Yggdrasil auf dem eigenen Gerät |
 | Jemand in Funkreichweite | offenes WLAN mitlesen oder ein gleichnamiges WLAN ohne Tor aufspannen | dasselbe. Der Name „yggbox“ beweist nichts |
 
 Für den Betreiber: Gäste kommen nie mit der IP-Adresse seines Anschlusses ins Internet. LAN und WLAN werden nicht
 ins WAN weitergeleitet, unabhängig davon, ob der Funk verschlüsselt ist.
+
+**Updates.** Eine Box installiert nur Images, die mit einem der Schlüssel aus ihrem jetzigen Image signiert sind.
+Wer den privaten Schlüssel hat, kann also jede dieser Boxen übernehmen. Der Server, meist GitHub, muss nicht
+vertrauenswürdig sein: Er kann nichts unterschieben und keine alte Version zurückspielen, aber neue Versionen
+verschweigen. Weil die Box über Tor lädt, erfährt er ihre IP-Adresse nicht. Ab Werk installiert die Box nichts von
+selbst. Wer nie aktualisiert, betreibt eine offen erreichbare Box mit bekannten Lücken weiter.
 
 **Protokolle.** yggbox zeichnet nicht auf, welche Namen Clients abfragen oder wohin sie sich verbinden. Das
 Systemprotokoll liegt nur im RAM, wird nicht verschickt und ist nach einem Neustart weg. Ganz leer ist es aber
@@ -259,9 +267,10 @@ local.toml           eigene Abweichungen, Vorlage: local.toml.example; in .gitig
 devices/             ein Profil je Gerät: Target, Profilname, Radios, Zusatzpakete
 files/               Dateien fürs Image: Firewall, Ersteinrichtung
 render.py            prüft die Einstellungen und füllt files/
+release.py           Images für eine Veröffentlichung bauen und signieren
 build.sh             ImageBuilder laden, prüfen, Templates füllen, bauen
 tests/               virtuelle Boxen: run.sh fürs Netz, tor.sh für Resolver und Tor, gate.sh für Boxen ohne
-                     Anschluss, luci.sh für die Verwaltungsseite
+                     Anschluss, luci.sh für die Verwaltungsseite, update.sh für Updates
 ```
 
 - Ein Image je Gerätetyp, gleich für alle Betreiber. Der Ygg-Schlüssel entsteht beim ersten Start, liegt also nie im Image.
@@ -279,7 +288,8 @@ Per LuCI und SSH, nur über Kabel. Nach der Anmeldung öffnet sich die Seite „
 | eigene Ygg-Adresse, Netz und Meshname | Internetanschluss: DHCP, PPPoE, statisch oder keiner |
 | Tor bereit oder nicht, über welchen Zugang, bekannte Zugänge | öffentliche Ygg-Peers an/aus |
 | Funk: Kanal, Radarsperre, falscher Kanal | Tor-Zugang teilen an/aus |
-| RAM, Laufzeit, Version | Sendeleistung |
+| Version, Updates suchen und installieren | Updates automatisch an/aus |
+| RAM, Laufzeit | Sendeleistung |
 | | Links zu Passwort, SSH-Schlüssel, Update, Neustart |
 
 SSID, Mesh-ID und Kanäle zeigt die Seite nur an: Wer Mesh-ID oder Kanäle ändert, trennt die Box vom Netz.
@@ -290,6 +300,45 @@ Die normale LuCI-Oberfläche bleibt für Fortgeschrittene erreichbar. Sie kann a
 
 Dateien: [Statusdienst](files/usr/share/rpcd/ucode/yggbox) und
 [Seiten](files/www/luci-static/resources/view/yggbox/). Texte gibt es bisher nur auf Deutsch.
+
+## Updates
+
+Jede Box sucht einmal in der Nacht über Tor nach neuen Images, auch ohne eigenen Internetanschluss. Installiert wird
+auf der Seite „yggbox“ per Klick, oder von selbst, wenn „Updates automatisch“ eingeschaltet ist. Automatische
+Updates verteilen sich über vier Tage, damit ein fehlerhaftes Image nicht alle Boxen am selben Tag trifft. Eine
+Rückkehr zur alten Version gibt es nicht: Startet eine Box danach nicht mehr, muss jemand hin.
+
+Quelle und Schlüssel stehen in `yggbox.toml` unter `[update]`, eigene in `local.toml`. Ohne Schlüssel sucht die Box
+nicht. Als Quelle geht jeder Webserver mit HTTPS und auch einer im Ygg-Netz (`http://[201:...]/`), den die Box dann
+direkt fragt. Technik: [yggbox-update](files/usr/sbin/yggbox-update).
+
+**Veröffentlichen:**
+
+```
+./release.py key      # einmalig: Schlüsselpaar in ~/.config/yggbox/, den öffentlichen Teil eintragen
+./release.py build    # baut alle Geräte aus dem eingecheckten Stand und signiert sie
+```
+
+Danach zeigt das Skript die Befehle für ein GitHub-Release. Vorabversionen (`--prerelease`) bekommen die Boxen
+nicht. Aus der `local.toml` übernimmt der Bau nur `[update]`, SSH-Schlüssel kommen also nicht ins Image. Schlüssel
+wechseln: erst eine Version mit altem und neuem Schlüssel in `keys` veröffentlichen, später den alten entfernen.
+Geht der einzige Schlüssel verloren, muss jede Box von Hand aktualisiert werden.
+
+**Mit übernommenen Einstellungen** (Voreinstellung) bleiben erhalten:
+
+- Ygg-Schlüssel und damit die Adresse der Box, das Netz ihrer Clients und ihr Meshname
+- Einstellungen der Seite „yggbox“, Passwort, SSH-Schlüssel und Tors Einstiegsknoten
+- Werte aus der `local.toml`, mit der die Box gebaut wurde, zum Beispiel eine eigene Mesh-ID
+- eigene Firewall-Regeln und Tor-Einstellungen in `/etc/tor/torrc.d/`
+
+Aus dem neuen Image kommen immer die Regeln von yggbox (Namen mit `ygb_`) und die [torrc](files/etc/yggbox/torrc).
+Änderungen daran gehen verloren. `tests/update.sh` prüft das mit der echten Sicherung von `sysupgrade` in einer
+virtuellen Box, nicht das Flashen.
+
+**Der Ygg-Schlüssel geht verloren** bei `sysupgrade -n`, abgewähltem „Einstellungen behalten“, Zurücksetzen auf
+Werkszustand und Wiederherstellung über den Bootloader. Die Box bekommt dann eine neue Adresse, und alle, die die
+alte benutzen, erreichen sie nicht mehr. Wer auf die Adresse angewiesen ist, legt in LuCI eine Sicherung an. Sie
+enthält den privaten Schlüssel: geheim halten und nie auf zwei Boxen gleichzeitig einspielen.
 
 ## Meilensteine
 

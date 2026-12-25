@@ -1,0 +1,122 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Sucht, prüft und installiert neue yggbox-Images.
+#
+#   yggbox-update check     nachsehen
+#   yggbox-update install   nachsehen, laden, prüfen, flashen
+#   yggbox-update cron      täglicher Lauf, installiert nur mit yggbox.main.auto_update=1
+#
+# Dem Server wird nicht vertraut: Die Liste release.json muss mit einem der Schlüssel aus
+# dem Image signiert sein und nennt Größe und Prüfsumme jedes Images. Geladen wird über
+# Tor. Nur von Ygg-Adressen direkt, dorthin führt Tor nicht.
+. /etc/yggbox/build.conf
+DIR=/tmp/yggbox/update
+STATUS=/tmp/yggbox/update.json
+AVAILABLE=
+
+status() { # zustand [text]; keine Anführungszeichen in den Texten
+	printf '{ "state": "%s", "message": "%s", "available": "%s", "time": %s }\n' \
+		"$1" "$2" "$AVAILABLE" "$(date +%s)" >"$STATUS.neu"
+	mv "$STATUS.neu" "$STATUS"
+	[ "$1" != error ] || { logger -t yggbox-update "$2"; echo "$2" >&2; }
+}
+fail() { rm -rf "$DIR"; status error "$1"; exit 1; }
+
+fetch() { # datei höchstgröße
+	local ygg='^https\?://\[[23][0-9a-f][0-9a-f]:[0-9a-f:]*\]'
+	set -- "$1" "$2" --proto '=https' --location --proxy socks5h://127.0.0.1:9050
+	if echo "$UPDATE_URL" | grep -q "$ygg"; then
+		set -- "$1" "$2" --proto '=http,https' --noproxy '*'
+	fi
+	local file="$1" max="$2"
+	shift 2
+	curl -qfsS "$@" --connect-timeout 60 --speed-limit 500 --speed-time 60 --retry 2 \
+		--max-filesize "$max" -o "$DIR/$file" "$UPDATE_URL/$file" 2>/dev/null
+}
+
+signed() {
+	local key
+	for key in $UPDATE_KEYS; do
+		printf 'untrusted comment: yggbox\n%s\n' "$key" >"$DIR/key"
+		usign -V -q -m "$DIR/release.json" -x "$DIR/release.json.sig" -p "$DIR/key" 2>/dev/null && return 0
+	done
+	return 1
+}
+
+newer() { # ist $1 neuer als $2? Punktgetrennte Zahlen
+	awk -v a="$1" -v b="$2" 'BEGIN {
+		n = split(a, x, "."); m = split(b, y, ".")
+		for (i = 1; i <= n || i <= m; i++)
+			if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
+		exit 1
+	}'
+}
+
+get() { jsonfilter -q -i "$DIR/release.json" -e "$1"; }
+
+check() {
+	[ -n "$UPDATE_URL" ] && [ -n "$UPDATE_KEYS" ] || fail "Dieses Image hat keine Update-Quelle"
+	status checking "Suche nach Updates"
+	rm -rf "$DIR"
+	mkdir -p -m 0700 "$DIR"
+	fetch release.json 65536 && fetch release.json.sig 4096 || fail "Update-Quelle nicht erreichbar"
+	signed || fail "Signatur der Update-Liste ist ungültig"
+	VERSION="$(get '@.version')"
+	[ "$(get '@.product')" = yggbox ] && echo "$VERSION" | grep -qE '^[0-9]{1,8}(\.[0-9]{1,8}){0,3}$' ||
+		fail "Update-Liste ist unbrauchbar"
+	if ! newer "$VERSION" "$YGGBOX_VERSION"; then
+		status current "Kein neueres Image vorhanden"
+		return 1
+	fi
+	FILE="$(get "@.images['$DEVICE'].file")"
+	SIZE="$(get "@.images['$DEVICE'].size")"
+	SUM="$(get "@.images['$DEVICE'].sha256")"
+	if [ -z "$FILE" ]; then
+		status current "Version $VERSION gibt es nicht für dieses Gerät"
+		return 1
+	fi
+	echo "$FILE $SIZE $SUM" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]* [0-9]{1,9} [0-9a-f]{64}$' ||
+		fail "Update-Liste ist unbrauchbar"
+	AVAILABLE="$VERSION"
+	status available "Version $VERSION ist verfügbar"
+}
+
+install() {
+	local free
+	# Das Image liegt bis zum Flashen im RAM
+	free="$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)"
+	[ "$free" -gt $((SIZE / 1024 + 16384)) ] || fail "Zu wenig Speicher für das Image"
+	status loading "Lade Version $VERSION"
+	fetch "$FILE" "$SIZE" || fail "Das Image ließ sich nicht laden"
+	[ "$(sha256sum "$DIR/$FILE" | cut -d' ' -f1)" = "$SUM" ] || fail "Prüfsumme des Images stimmt nicht"
+	sysupgrade --test "$DIR/$FILE" >/dev/null 2>&1 || fail "Das Image passt nicht zu diesem Gerät"
+	status installing "Installiere Version $VERSION, die Box startet neu"
+	logger -t yggbox-update "Installiere Version $VERSION"
+	sysupgrade -q "$DIR/$FILE" || fail "Installation fehlgeschlagen"
+}
+
+# Nicht alle Boxen am selben Tag: Ein fehlerhaftes Image soll nicht das ganze Netz treffen.
+# Jede wartet 0 bis 3 Tage ab dem Datum des Images, je nach ihrem Schlüssel.
+turn() {
+	local pub day released
+	pub="$(uci -q get network.ygg.public_key | cut -c1-2)"
+	day=$((0x${pub:-0} % 4))
+	released="$(date -u -d "$(get '@.date')" +%s 2>/dev/null)" || return 1
+	[ "$(date +%s)" -ge $((released + day * 86400)) ]
+}
+
+mkdir -p /tmp/yggbox
+if [ "$1" = cron ]; then
+	[ -n "$UPDATE_URL" ] && [ -n "$UPDATE_KEYS" ] || exit 0
+	sleep $(((RANDOM * 32768 + RANDOM) % 10800))
+fi
+exec 9>/tmp/yggbox/update.lock
+flock -n 9 || { echo "Läuft schon" >&2; exit 1; }
+case "$1" in
+	check) check || true;;
+	install) check && install;;
+	cron) check && [ "$(uci -q get yggbox.main.auto_update)" = 1 ] && turn && install;;
+	*) echo "Aufruf: yggbox-update check|install|cron" >&2; exit 1;;
+esac

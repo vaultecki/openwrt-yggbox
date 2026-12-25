@@ -36,7 +36,7 @@ for i in inet inet2; do
 	ip netns exec $i nft 'table ip n { chain p { type nat hook prerouting priority -100; ip daddr != 198.51.100.0/24 tcp dport 1-65535 redirect to :3129; }; }'
 done
 for b in $BOXES; do
-	grep -vE '^(User|Log) ' "$T/$b/etc/tor/torrc" >"$T/$b/tmp/torrc"
+	grep -vE '^(User|Log) ' "$T/$b/etc/yggbox/torrc" >"$T/$b/tmp/torrc"
 	echo 'Log notice stdout' >>"$T/$b/tmp/torrc"
 	# Einstellung eines Betreibers, die muss yggbox-gate beibehalten
 	[ $b = d ] && echo 'HTTPSProxy 198.51.100.1:3128' >>"$T/$b/tmp/torrc"

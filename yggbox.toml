@@ -1,5 +1,7 @@
 # Einstellungen für das yggbox-Image. Eigene Abweichungen gehören in local.toml.
 
+version = "0.1.0"      # für jede Veröffentlichung erhöhen
+
 [name]
 ssid = "yggbox"        # Name des Client-WLANs
 mesh_id = "yggbox"     # muss im ganzen Netz gleich sein, sonst finden sich die Boxen nicht
@@ -31,6 +33,12 @@ peers = [
 
 [tor]
 share = true           # Boxen ohne Internet dürfen Tor über diesen Anschluss erreichen
+
+[update]
+# Hier suchen die Boxen nach neuen Images. GitHub liefert unter latest das neueste stabile Release.
+url = "https://github.com/vaultecki/openwrt-yggbox/releases/latest/download"
+keys = []              # öffentliche Schlüssel, einer muss passen; ohne Schlüssel keine Updates
+auto = false           # true: nachts von selbst installieren, sonst nur per Klick in LuCI
 
 [admin]
 address = "fd79:6762:6f78::1"   # feste Adresse der Box im LAN, auch ohne Yggdrasil erreichbar

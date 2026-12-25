@@ -2,7 +2,9 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Erzeugt aus yggbox.toml, local.toml und einem Geräteprofil den Datei-Overlay."""
+import base64
 import ipaddress
+import os
 import pathlib
 import re
 import shlex
@@ -15,7 +17,7 @@ PACKAGES = [
     "-wpad-basic-mbedtls", "wpad-mesh-mbedtls",
     "yggdrasil", "luci-proto-yggdrasil", "luci", "luci-i18n-base-de",
     "tor", "ucode-mod-socket", "ucode-mod-uloop", "ucode-mod-ubus",
-    "kmod-nft-bridge", "iw", "iperf3", "tcpdump-mini",
+    "kmod-nft-bridge", "iw", "iperf3", "tcpdump-mini", "curl",
 ]
 
 
@@ -57,21 +59,32 @@ def check(cfg):
     for peer in cfg["yggdrasil"]["peers"]:
         need(re.fullmatch(r"(tcp|tls|quic|ws|wss)://[^\s'\"]+", peer), f"ungültiger Peer {peer}")
 
+    update = cfg["update"]
+    need(re.fullmatch(r"[0-9]{1,8}(\.[0-9]{1,8}){0,3}", cfg["version"]), "version muss wie 1.2.3 aussehen")
+    need(not update["url"] or re.fullmatch(r"https://[^\s'\"]+|http://\[[23][0-9a-f]{2}:[0-9a-f:]+\][^\s'\"]*", update["url"]),
+         "update.url muss mit https:// beginnen oder auf eine Ygg-Adresse zeigen")
+    for key in update["keys"]:
+        try:
+            raw = base64.b64decode(key, validate=True)
+        except ValueError:
+            raw = b""
+        need(len(raw) == 42 and raw[:2] == b"Ed", f"ungültiger Update-Schlüssel {key}")
 
-def main():
-    device_name, out = sys.argv[1], pathlib.Path(sys.argv[2])
-    cfg = load("yggbox.toml")
+
+def settings(release=False):
+    """Einstellungen mit und ohne local.toml. Für Veröffentlichungen zählt daraus nur [update]."""
+    base, cfg = load("yggbox.toml"), load("yggbox.toml")
     if (ROOT / "local.toml").exists():
-        merge(cfg, load("local.toml"))
+        local = load("local.toml")
+        merge(cfg, {k: v for k, v in local.items() if k == "update"} if release else local)
     check(cfg)
-    dev = load(f"devices/{device_name}.toml")
+    return cfg, cfg if release else base
 
-    overlay = out / "files"
-    shutil.rmtree(overlay, ignore_errors=True)
-    shutil.copytree(ROOT / "files", overlay)
 
+def environment(cfg):
+    """Werte, die die Skripte auf der Box brauchen und die local.toml ändern kann."""
     radio = cfg["radio"]
-    env = {
+    return {
         "SSID": cfg["name"]["ssid"],
         "MESH_ID": cfg["name"]["mesh_id"],
         "HOSTNAME": cfg["name"]["hostname"],
@@ -79,19 +92,40 @@ def main():
         "CHANNEL_5G": radio["5g"]["channel"], "WIDTH_5G": radio["5g"]["width"], "PRIO_5G": radio["5g"]["priority"],
         "CHANNEL_2G": radio["2g"]["channel"], "WIDTH_2G": radio["2g"]["width"], "PRIO_2G": radio["2g"]["priority"],
         "ADMIN_ADDRESS": cfg["admin"]["address"],
-        "SINGLE_PORT": dev.get("single_port", ""),
         "PEERS": " ".join(cfg["yggdrasil"]["peers"]),
         "PUBLIC_PEERS": int(cfg["yggdrasil"]["public_peers"]),
         "SHARE_TOR": int(cfg["tor"]["share"]),
         "TEST_IPERF": int(cfg["test"]["iperf"]),
+        "UPDATE_URL": cfg["update"]["url"].rstrip("/"),
+        "UPDATE_KEYS": " ".join(cfg["update"]["keys"]),
+        "AUTO_UPDATE": int(cfg["update"]["auto"]),
     }
-    (overlay / "etc/yggbox/build.conf").write_text(
-        "".join(f"{k}={shlex.quote(str(v))}\n" for k, v in env.items()))
 
-    nft = overlay / "etc/yggbox/tor.nft"
-    nft.write_text(nft.read_text().replace("@ADMIN_ADDRESS@", cfg["admin"]["address"]))
 
-    if cfg["admin"]["ssh_keys"]:
+def shell(env):
+    return "".join(f"{k}={shlex.quote(str(v))}\n" for k, v in env.items())
+
+
+def main():
+    device_name, out = sys.argv[1], pathlib.Path(sys.argv[2])
+    release = os.environ.get("YGGBOX_RELEASE") == "1"
+    cfg, base = settings(release)
+    dev = load(f"devices/{device_name}.toml")
+
+    overlay = out / "files"
+    shutil.rmtree(overlay, ignore_errors=True)
+    shutil.copytree(ROOT / "files", overlay)
+
+    env, base_env = environment(cfg), environment(base)
+    fixed = {"YGGBOX_VERSION": cfg["version"], "DEVICE": device_name, "SINGLE_PORT": dev.get("single_port", "")}
+    conf = overlay / "etc/yggbox"
+    # Die letzte Zeile lässt Abweichungen gelten, die 90-yggbox aus local.image übernommen hat
+    (conf / "build.conf").write_text(
+        shell(fixed | base_env) + "[ ! -f /etc/yggbox/local.conf ] || . /etc/yggbox/local.conf\n")
+    if not release and (ROOT / "local.toml").exists():
+        (conf / "local.image").write_text(shell({k: v for k, v in env.items() if v != base_env[k]}))
+
+    if cfg["admin"]["ssh_keys"] and not release:
         keys = overlay / "etc/dropbear/authorized_keys"
         keys.parent.mkdir(mode=0o700, parents=True)
         keys.write_text("\n".join(cfg["admin"]["ssh_keys"]) + "\n")
@@ -107,4 +141,5 @@ def main():
     (out / "build.env").write_text("".join(f"{k}={shlex.quote(v)}\n" for k, v in build.items()))
 
 
-main()
+if __name__ == "__main__":
+    main()

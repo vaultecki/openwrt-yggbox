@@ -2,7 +2,36 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Grundeinrichtung beim ersten Start, alles außer WLAN
+
+# Eigene Werte aus local.toml bleiben, wenn später ein allgemeines Image kommt. Ein selbst
+# gebautes bringt seine eigenen mit.
+[ ! -f /etc/yggbox/local.image ] || cp /etc/yggbox/local.image /etc/yggbox/local.conf
 . /etc/yggbox/build.conf
+
+# sysupgrade behält alte Fassungen von allem unter /etc/config. Damit neue Regeln ankommen,
+# werden die Abschnitte von yggbox ersetzt. Alle anderen gehören dem Betreiber und bleiben.
+sed "s/@ADMIN_ADDRESS@/$ADMIN_ADDRESS/" /etc/yggbox/tor.nft.in >/etc/yggbox/tor.nft
+for s in $(uci -q show firewall | sed -n 's/^firewall\.\(ygb_[A-Za-z0-9_]*\)=.*/\1/p'); do
+	uci delete "firewall.$s"
+done
+{ cat /etc/yggbox/firewall; echo; uci -q export firewall | grep -v '^package '; } >/tmp/firewall.neu
+uci -q revert firewall
+cat /tmp/firewall.neu >/etc/config/firewall
+rm /tmp/firewall.neu
+
+mkdir -p /etc/tor/torrc.d
+uci set tor.conf.default=/etc/yggbox/torrc
+uci -q del_list tor.conf.tail_include=/etc/tor/torrc.d
+uci add_list tor.conf.tail_include=/etc/tor/torrc.d
+
+{
+	grep -v '/yggbox-' /etc/crontabs/root 2>/dev/null
+	echo '*/10 * * * * /etc/init.d/yggbox-tor-state save'
+	echo '0 2 * * * /usr/sbin/yggbox-update cron'
+} >/tmp/crontab.neu
+mkdir -p /etc/crontabs
+cat /tmp/crontab.neu >/etc/crontabs/root
+rm /tmp/crontab.neu
 
 # Der Schlüssel entsteht auf der Box und nie im Image. Bei einem Update mit
 # übernommener Konfiguration bleibt er erhalten.
@@ -79,6 +108,7 @@ uci -q get yggbox.main >/dev/null || uci -q batch <<EOF
 set yggbox.main=yggbox
 set yggbox.main.share_tor='$SHARE_TOR'
 EOF
+[ -n "$(uci -q get yggbox.main.auto_update)" ] || uci set "yggbox.main.auto_update=$AUTO_UPDATE"
 
 i=0
 while uci -q delete "network.ygg_peer$i"; do i=$((i + 1)); done
@@ -110,24 +140,24 @@ set network.mgmt.device='$SINGLE_PORT'
 set network.mgmt.proto='static'
 set network.mgmt.ipaddr='192.168.74.1'
 set network.mgmt.netmask='255.255.255.0'
-set firewall.mgmt_wan=rule
-set firewall.mgmt_wan.name='Verwaltung-Einzelport'
-set firewall.mgmt_wan.src='wan'
-set firewall.mgmt_wan.family='ipv4'
-set firewall.mgmt_wan.proto='tcp'
-set firewall.mgmt_wan.dest_port='22 80 443'
-set firewall.mgmt_wan.target='ACCEPT'
+set firewall.ygb_mgmt_wan=rule
+set firewall.ygb_mgmt_wan.name='Verwaltung-Einzelport'
+set firewall.ygb_mgmt_wan.src='wan'
+set firewall.ygb_mgmt_wan.family='ipv4'
+set firewall.ygb_mgmt_wan.proto='tcp'
+set firewall.ygb_mgmt_wan.dest_port='22 80 443'
+set firewall.ygb_mgmt_wan.target='ACCEPT'
 EOF
 fi
 
 if [ "$TEST_IPERF" = 1 ]; then
 	uci -q batch <<EOF
-set firewall.test_iperf=rule
-set firewall.test_iperf.name='Test-iperf3'
-set firewall.test_iperf.src='ygg'
-set firewall.test_iperf.proto='tcp udp'
-set firewall.test_iperf.dest_port='5201'
-set firewall.test_iperf.target='ACCEPT'
+set firewall.ygb_test_iperf=rule
+set firewall.ygb_test_iperf.name='Test-iperf3'
+set firewall.ygb_test_iperf.src='ygg'
+set firewall.ygb_test_iperf.proto='tcp udp'
+set firewall.ygb_test_iperf.dest_port='5201'
+set firewall.ygb_test_iperf.target='ACCEPT'
 EOF
 fi
 uci commit

@@ -99,7 +99,8 @@ odhcpd & rpcd &
 uhttpd -f -h /www -p '[::]:80' -u /ubus -x /cgi-bin -T 60 -t 60 &
 wait
 S
-for b in $BOXES; do
+unpack() { # Image nach $T/<name> auspacken
+	local b="$1" d
 	mkdir "$T/$b"
 	tar -xzf build/images/test-x86/*x86-64-generic-rootfs.tar.gz -C "$T/$b" --exclude='./dev/*' 2>/dev/null
 	for d in null zero urandom random; do touch "$T/$b/dev/$d"; mount --bind /dev/$d "$T/$b/dev/$d"; done
@@ -108,6 +109,9 @@ for b in $BOXES; do
 	# Eigene Programme und Seiten aus dem Arbeitsverzeichnis, dann muss man nicht jedes Mal neu bauen
 	cp files/usr/sbin/* "$T/$b/usr/sbin/"
 	cp -r files/usr/share "$T/$b/usr/"; cp -r files/www "$T/$b/"
+}
+for b in $BOXES; do
+	unpack $b
 	cp "$T/start.sh" "$T/$b/start.sh"
 	ip netns exec $b sh -c "mount -t sysfs sysfs '$T/$b/sys' && exec chroot '$T/$b' /bin/sh /start.sh" >"$T/$b.log" 2>&1 &
 done
