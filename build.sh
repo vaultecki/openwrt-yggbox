@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Baut yggbox-Images:  ./build.sh [gerät ...]
 # Ohne Angabe: alle echten Geräte aus devices/. Ergebnis: build/images/<gerät>/
 set -euo pipefail

@@ -16,6 +16,9 @@ mit diesen Images nur ins Ygg-Netz.
 ./build.sh test-x86 && tests/run.sh   # Netz und Firewall ohne Router prüfen
 ```
 
+Eigene Einstellungen wie SSH-Schlüssel kommen in eine `local.toml`:
+`cp local.toml.example local.toml` und anpassen.
+
 Die Images liegen danach in `build/images/<gerät>/`. Nach dem Flashen ist die Box per Kabel unter
 `http://[fd79:6762:6f78::1]/` erreichbar, das Passwort ist leer und muss als Erstes gesetzt werden. Beim Cudy
 AP3000 Outdoor mit nur einem Anschluss geht es über die Adresse aus dem Heimnetz oder `192.168.74.1`.
@@ -218,7 +221,7 @@ deshalb nur experimentell dabei. Details in [HARDWARE.md](HARDWARE.md).
 
 ```
 yggbox.toml          Einstellungen: Namen, Kanäle, Peers; eingecheckt
-local.toml           eigene Abweichungen, z. B. SSH-Schlüssel; in .gitignore
+local.toml           eigene Abweichungen, Vorlage: local.toml.example; in .gitignore
 devices/             ein Profil je Gerät: Target, Profilname, Radios, Zusatzpakete
 files/               Dateien fürs Image: Firewall, Ersteinrichtung
 render.py            prüft die Einstellungen und füllt files/
@@ -267,3 +270,11 @@ Sperren. Bis zur eigenen Seite (Meilenstein 7) gibt es nur sie.
 ## Offene Fragen
 
 - Lesbare Namen über ALFIS von Anfang an oder später? Vorschlag: später, erst RAM-Bedarf messen.
+
+## Lizenz
+
+GPL-2.0-or-later, siehe [LICENSE](LICENSE). Ausnahme: `files/lib/netifd/proto/yggdrasil.sh` ist eine geänderte
+Kopie aus [openwrt/packages](https://github.com/openwrt/packages) und steht unter GPL-2.0-only.
+
+Fertige Images enthalten viele weitere Pakete mit eigenen Lizenzen. Wer Images weitergibt, muss auch deren
+Bedingungen erfüllen, bei GPL-Paketen also den passenden Quellcode zugänglich machen.

@@ -1,6 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
 # yggbox: Kopie aus openwrt/packages (openwrt-25.12, net/yggdrasil 0.5.12-r2),
-# ergänzt um die Option "priority" für Multicast-Interfaces.
+# am 25.12.2026 ergänzt um die Option "priority" für Multicast-Interfaces.
 
 
 [ -n "$INCLUDE_ONLY" ] || {

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # Im LAN hängen Kabel und WLAN an einer Bridge. Pakete aus dem WLAN werden hier
 # markiert, damit die Firewall ihnen die Verwaltung verweigern kann.
 table bridge yggbox

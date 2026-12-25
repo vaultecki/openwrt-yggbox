@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Zwei virtuelle yggboxen (a, b) mit echtem OpenWrt-Dateisystem in Namespaces.
 # Zwei veth-Leitungen ersetzen die Meshes. Braucht kein root, aber vorher:
 #   ./build.sh test-x86

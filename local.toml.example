@@ -1,0 +1,35 @@
+# Vorlage für eigene Einstellungen:
+#
+#   cp local.toml.example local.toml
+#
+# local.toml überschreibt einzelne Werte aus yggbox.toml und wird nicht eingecheckt.
+# Nur eintragen, was abweichen soll. Listen ersetzen die Liste aus yggbox.toml ganz.
+
+[admin]
+# Öffentliche SSH-Schlüssel, meist aus ~/.ssh/id_ed25519.pub. Nie den privaten eintragen.
+# Sie landen im Image: Images mit deinen Schlüsseln nicht an andere weitergeben.
+ssh_keys = [
+  # "ssh-ed25519 AAAA... ich@rechner",
+]
+
+# Eigener WLAN-Name. Den darf jede Box frei wählen.
+#[name]
+#ssid = "yggbox-garten"
+
+# Achtung: Mesh-ID und Kanäle müssen im ganzen Netz gleich sein. Eine Änderung
+# trennt die Box von allen, die sie nicht mitmachen. Sinnvoll für ein Testnetz:
+#mesh_id = "yggbox-test"        # gehört zu [name]
+#
+#[radio.5g]
+#channel = 36                   # ohne Radarerkennung, nur in Innenräumen
+#
+#[radio.2g]
+#channel = 6
+
+# Keine Verbindung zu öffentlichen Peers, die Box bleibt im lokalen Netz:
+#[yggdrasil]
+#public_peers = false
+
+# iperf3-Port für andere im Ygg-Netz schließen:
+#[test]
+#iperf = false

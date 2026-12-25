@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
 # WLAN: je Band ein Client-Netz und ein Mesh. Die Radios melden sich beim ersten
 # Start erst nach und nach an, deshalb warten. Klappt es nicht, bleibt dieses
 # Skript liegen und läuft beim nächsten Start erneut.

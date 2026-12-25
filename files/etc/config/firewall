@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # yggbox: Es gibt bewusst keine Weiterleitung von oder nach wan. Im LAN gibt es kein IPv4.
 
 config defaults

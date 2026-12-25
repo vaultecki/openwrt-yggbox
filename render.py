@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Erzeugt aus yggbox.toml, local.toml und einem Geräteprofil den Datei-Overlay."""
 import ipaddress
 import pathlib
@@ -16,10 +18,12 @@ PACKAGES = [
 ]
 
 
-def merge(base, extra):
+def merge(base, extra, path=""):
     for key, value in extra.items():
+        if key not in base:  # Tippfehler sollen nicht unbemerkt bleiben
+            sys.exit(f"local.toml: unbekannte Einstellung {path}{key}")
         if isinstance(value, dict) and isinstance(base.get(key), dict):
-            merge(base[key], value)
+            merge(base[key], value, f"{path}{key}.")
         else:
             base[key] = value
     return base
