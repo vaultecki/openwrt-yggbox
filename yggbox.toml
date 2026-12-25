@@ -1,20 +1,20 @@
-# Einstellungen für das yggbox-Image. Eigene Abweichungen gehören in local.toml.
+# Settings for the yggbox image. Put your own changes in local.toml.
 
-version = "0.1.0"      # für jede Veröffentlichung erhöhen
+version = "0.1.0"      # raise for every release
 
 [name]
-ssid = "yggbox"        # Name des Client-WLANs
-mesh_id = "yggbox"     # muss im ganzen Netz gleich sein, sonst finden sich die Boxen nicht
-hostname = "yggbox"    # je Box wird ein Kürzel aus ihrem Ygg-Schlüssel angehängt
+ssid = "yggbox"        # name of the client Wi-Fi
+mesh_id = "yggbox"     # must be the same everywhere, otherwise boxes do not find each other
+hostname = "yggbox"    # each box appends a few characters of its Yggdrasil key
 
 [radio]
 country = "DE"
 
-# Kanal und Breite müssen ebenfalls im ganzen Netz gleich sein.
+# Channel and width must also be the same across the whole network.
 [radio.5g]
 channel = 100
 width = 80
-priority = 0           # kleiner = bevorzugt
+priority = 0           # lower = preferred
 
 [radio.2g]
 channel = 1
@@ -22,8 +22,8 @@ width = 20
 priority = 1
 
 [yggdrasil]
-public_peers = true    # nur wirksam bei Boxen mit WAN
-# Einstieg ins öffentliche Netz. Aktuelle Liste:
+public_peers = true    # only matters for boxes with a WAN connection
+# Entry points to the public network. Current list:
 # https://github.com/yggdrasil-network/public-peers
 peers = [
   "tls://ygg1.mk16.de:1338?key=0000000087ee9949eeab56bd430ee8f324cad55abf3993ed9b9be63ce693e18a",
@@ -32,25 +32,25 @@ peers = [
 ]
 
 [tor]
-share = true           # Boxen ohne Internet dürfen Tor über diesen Anschluss erreichen
+share = true           # boxes without internet may reach Tor through this connection
 
 [update]
-# Hier suchen die Boxen nach neuen Images. GitHub liefert unter latest das neueste stabile Release.
+# Where boxes look for new images. On GitHub, latest is the newest stable release.
 url = "https://github.com/vaultecki/openwrt-yggbox/releases/latest/download"
-keys = []              # öffentliche Schlüssel, einer muss passen; ohne Schlüssel keine Updates
-auto = false           # true: nachts von selbst installieren, sonst nur per Klick in LuCI
+keys = []              # public keys, one must match; no updates without a key
+auto = false           # true: install at night automatically, otherwise by click in LuCI
 
 [admin]
-address = "fd79:6762:6f78::1"   # feste Adresse der Box im LAN, auch ohne Yggdrasil erreichbar
-ssh_keys = []                   # am besten in local.toml eintragen
+address = "fd79:6762:6f78::1"   # fixed LAN address of the box, works without Yggdrasil too
+ssh_keys = []                   # best set in local.toml
 
 [test]
-iperf = true           # iperf3 aus dem Ygg-Netz erreichbar; nur für den Mesh-Test
+iperf = true           # iperf3 reachable from the Yggdrasil network; for the mesh test only
 
 [openwrt]
 version = "25.12.7"
 
-# Prüfsummen der ImageBuilder zu genau dieser Version
+# Checksums of the ImageBuilders for exactly this version
 [openwrt.sha256]
 "mediatek/filogic" = "b858d8c0d7d9dce0dd36c462de5c8663729348df3b1e9fb64fe76ce4bda7d632"
 "x86/64" = "84464235e60b2da69131508881e353946ec9d4d9c2003cd5bad32094c69e271c"

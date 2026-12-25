@@ -1,0 +1,78 @@
+# Architecture
+
+```
+client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ────────> Yggdrasil ──┬─ 802.11s ──> other boxes
+                               │                                └─ WAN ──────> public peers
+                               ├─ other TCP, DNS ─> Tor ──────── WAN or another box
+                               └─ anything else ──> rejected
+```
+
+- **The mesh is only transport.** 802.11s carries nothing but Yggdrasil connections. LAN and mesh are not bridged,
+  each box has its own network. Neighbours find each other through Yggdrasil multicast.
+- **Addresses.** Each box derives its own `/64` within `300::/8` from its key and announces it by router
+  advertisement.
+- **No IPv4 for clients.** Wired LAN and Wi-Fi are IPv6 only. IPv4 exists only on the WAN port. Tor reaches
+  IPv4-only destinations for the client, see [name resolution](name-resolution.md).
+- **Moving around.** A client that switches to another box gets a new address. To keep a fixed one, run Yggdrasil
+  on the device itself and peer with the box. Its `200::/8` address then moves along.
+- **Open client Wi-Fi.** No password and the same network name everywhere. Anyone nearby can read traffic that
+  applications do not encrypt themselves.
+- **Open mesh.** A shared mesh password makes no sense in a network anyone may join. Yggdrasil encrypts end to end,
+  and the mesh only allows Yggdrasil peering.
+- **Transparent Tor.** TCP is redirected to Tor's `TransPort`. DNS goes to the box's own resolver, which asks Tor.
+- **Public Yggdrasil peers.** Boxes with a WAN connection use a few by default, so that distant islands find each
+  other. This can be switched off.
+
+## Firewall rules
+
+Principle: if Tor or Yggdrasil fails, there is no connection rather than a direct one.
+
+| From | To | Rule |
+|---|---|---|
+| LAN | WAN | no forwarding, neither IPv4 nor IPv6 |
+| LAN | `200::/7` | directly through Yggdrasil, never through Tor; also for Yggdrasil addresses from public DNS |
+| LAN, TCP | other destinations | redirected to Tor |
+| LAN, DNS (port 53) | anywhere except `200::/7` | redirected to the box's resolver |
+| LAN, NTP (port 123) | anywhere except `200::/7` | redirected to the box's time server |
+| LAN, DNS over TLS (port 853) | anywhere except `200::/7` | rejected |
+| LAN, other UDP/ICMP | outside | rejected, so that clients quickly fall back to TCP |
+| Yggdrasil | LAN | open, clients are reachable |
+| Yggdrasil | box | closed except ICMPv6, DNS for the box's own names, NTP and [Tor access](tor-and-time.md) (UDP 9054, TCP 9055); no administration |
+| Yggdrasil, LAN | WAN through the box | closed |
+| Mesh | box | only what Yggdrasil needs for peering |
+| LAN | box | IPv6 only: DNS, NTP, DHCPv6 (information only, no addresses), ICMPv6; administration only by cable |
+| Box itself | WAN | needs DHCP, NTP, Tor (also for updates), Yggdrasil peers and DNS to look them up; not restricted further |
+
+While `iperf` is enabled under `[test]`, as it is by default for now, port 5201 is open from Yggdrasil as well. It
+is meant for the mesh test.
+
+Reachable means worldwide and without NAT in between, see the [trust model](trust-model.md).
+
+The rules are in [firewall](../files/etc/yggbox/firewall), the redirection in
+[tor.nft.in](../files/etc/yggbox/tor.nft.in). [bridge.nft](../files/etc/yggbox/bridge.nft) marks packets from the
+Wi-Fi so that administration can be limited to the cable.
+
+## Components
+
+Base: OpenWrt 25.12.7 with the official ImageBuilder.
+
+| Task | Package | Note |
+|---|---|---|
+| Yggdrasil | `yggdrasil`, `luci-proto-yggdrasil` | 0.5.12, as a netifd protocol |
+| Tor | `tor` | 0.4.9.18 |
+| 802.11s | `wpad-mesh-mbedtls` | replaces `wpad-basic-mbedtls`, which has no mesh support at all |
+| Router advertisements | `odhcpd-ipv6only` | part of the standard image; `radvd` is no longer in the feed |
+| Separating Wi-Fi from administration | `kmod-nft-bridge` | marks packets in the bridge |
+| Administration | `luci` | not included by the ImageBuilder by default |
+| Downloading updates | `curl` | through Tor |
+
+yggbox adds these programs:
+
+| Program | Task |
+|---|---|
+| [yggbox-dns](../files/usr/sbin/yggbox-dns) | [resolver](name-resolution.md) for clients |
+| [yggbox-gate](../files/usr/sbin/yggbox-gate) | finds and shares [Tor access](tor-and-time.md) |
+| [yggbox-ntp](../files/etc/init.d/yggbox-ntp) | clock and time server, replaces `sysntpd` |
+| [yggbox-update](../files/usr/sbin/yggbox-update) | [signed updates](updates.md) |
+| [yggbox-tor-state](../files/etc/init.d/yggbox-tor-state) | keeps Tor's entry guards across reboots |
+| [status service](../files/usr/share/rpcd/ucode/yggbox) | data for the [LuCI page](administration.md) |

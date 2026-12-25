@@ -1,0 +1,36 @@
+# Tor and time without internet access
+
+> **Not yet tested on hardware.** Finding, sharing and switching gateways is tested with virtual boxes and the live Tor network.
+> Setting the clock and the start scripts are not. See the [roadmap](roadmap.md).
+
+In a community network many boxes have no internet connection of their own. Each box still runs its own Tor client.
+The service [yggbox-gate](../files/usr/sbin/yggbox-gate) finds a way out for it.
+
+- **A gateway** is a box whose Tor runs over its own internet connection. On its Yggdrasil address it offers a proxy
+  that only connects to Tor relays from the current directory. It is not general internet access.
+- **Finding.** Every 30 seconds each box asks its direct mesh neighbours (UDP 9054). They name the gateways they know,
+  with distance and age. This way, word of a gateway spreads up to 8 boxes. After 3 minutes without a sign of life
+  it is forgotten.
+- **Choosing.** The box's own connection comes first, then the nearest known gateway. The box stays with it until it
+  fails, because every switch cuts running connections.
+- **Switching.** What counts is whether Tor actually gets answers. If there are none for 90 seconds, or the gateway
+  itself does not respond for 30 seconds, the next one is tried and the old one is skipped for 10 minutes. If a path
+  silently stops working, this only shows once Tor sends something, so it takes a little longer. A box whose own
+  internet connection fails also switches to others this way.
+- **Limits.** At most 100 connections per gateway and 12 per source address. To stop sharing your connection, set
+  `share = false` under `[tor]` or switch it off in LuCI.
+
+## Time
+
+Most routers have no battery-backed clock, and Tor needs the correct time. Boxes with internet access use the usual NTP
+servers, the others ask up to three known gateways. Yggdrasil itself does not need a correct clock, so finding a
+gateway works before the time is set.
+
+Clients always get the time from their box. It announces itself by DHCPv6, and queries to other time servers end up at
+the box as well.
+
+A malicious box can hand out a wrong time, see the [trust model](trust-model.md).
+
+## Checking
+
+The [LuCI page](administration.md) shows the current state, as does `cat /tmp/yggbox/status` on the box.

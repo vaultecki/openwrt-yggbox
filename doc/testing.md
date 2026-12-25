@@ -1,0 +1,55 @@
+# Testing
+
+> **Not yet tested on hardware.** All suites run in virtual boxes. Passing them does not show that an image works on a
+> router, see [what the tests do not cover](#what-the-tests-do-not-cover).
+
+The tests run virtual boxes: the real OpenWrt root file system of the image in Linux network namespaces, connected by
+virtual cables instead of radio. They need no root, but unprivileged user namespaces must be allowed.
+
+```
+./build.sh test-x86        # first, and again after changing packages or settings
+tests/run.sh
+```
+
+Programs and pages (`files/usr/sbin`, `files/usr/share`, `files/www`) are taken from the working directory, so changes
+there need no rebuild. Everything else comes from the image.
+
+| Suite | Checks | Internet |
+|---|---|---|
+| `tests/run.sh` | peering over both meshes, reachability between clients, all blocked paths including from the WAN, failure of the 5 GHz mesh | no |
+| `tests/tor.sh` | resolver, `.meshname`, `.onion`, browsing through Tor, no leaks at the WAN port | yes |
+| `tests/gate.sh` | four boxes in a chain, only the outer two with internet: finding gateways, the proxy's limits, time, a broken proxy, a box that disappears | yes |
+| `tests/gate.sh anschluss` | the same, but at the end a box loses its internet connection instead | yes |
+| `tests/luci.sh` | status service, permissions, switching public peers, settings surviving an update | no |
+| `tests/update.sh` | key and address survive an update, new rules replace old ones, wrong signatures, images and versions are rejected, the nightly run | no |
+
+Each line of the output starts with `ok` or `FEHLER` (failure), and the exit code is 0 if everything passed. Many
+blocked paths have a counter-check: with the firewall off, the same connection must work, otherwise the test would
+prove nothing.
+
+The suites can run in parallel. The ones that use the live Tor network can occasionally fail because a connection
+through Tor hangs. Run them again before looking for a bug.
+
+`tests/lib.sh` sets up the boxes, `tests/helper.py` contains the small servers and clients the tests talk to.
+
+## Looking at the LuCI page
+
+`BROWSER=<file> tests/luci.sh` keeps the box running after the test and opens a Unix socket at `<file>` that leads to its
+web server. For example, with `socat`:
+
+```
+BROWSER=/tmp/yggbox.sock tests/luci.sh
+socat TCP-LISTEN:8080,bind=127.0.0.1,fork UNIX-CONNECT:/tmp/yggbox.sock   # in a second terminal
+```
+
+Then open `http://127.0.0.1:8080/cgi-bin/luci/`. User `root`, empty password.
+
+## What the tests do not cover
+
+- radio: Wi-Fi, mesh, range, radar detection. `tests/luci.sh` uses made-up radio data.
+- booting, flashing and the start scripts under `procd`
+- setting the clock, which is not allowed in a namespace
+- PPPoE, transmit power and power consumption
+- the pages themselves: `tests/luci.sh` checks their data, but does not operate them
+
+This needs real hardware, see the [roadmap](roadmap.md).

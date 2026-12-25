@@ -1,0 +1,46 @@
+# Administration
+
+> **Not yet tested on hardware.** The page was operated in a browser against a virtual box with made-up radio data. Whether
+> PPPoE and transmit power take effect is still open. See the [roadmap](roadmap.md).
+
+## Access
+
+LuCI and SSH are available by cable only, not from the Wi-Fi and not from the Yggdrasil network.
+
+| Device | Address |
+|---|---|
+| normal | `http://[fd79:6762:6f78::1]/` on a LAN port |
+| with a single network port, such as the Cudy AP3000 Outdoor | its address in the home network, or `http://192.168.74.1/` with a computer connected directly |
+
+With a direct connection to a single-port box, give the computer an address such as `192.168.74.2/24` yourself; the box
+does not hand out any there. The home network of such a box can reach its administration too.
+
+The password is empty after flashing. Set it first.
+
+## The yggbox page
+
+It opens after login and is all you normally need. Its texts are in German.
+
+| Status | Settings (*Einstellungen*) |
+|---|---|
+| neighbours per band with signal and active path | name of the box |
+| the box's Yggdrasil address, network and Meshname | internet connection: DHCP, PPPoE, static or none |
+| Tor: ready or not, path in use, known gateways | public Yggdrasil peers on/off |
+| radio: channel, radar block, wrong channel | share Tor access on/off |
+| version, search for and install updates | automatic updates on/off |
+| RAM, uptime | transmit power |
+| | links to password, SSH keys, backup and update, reboot |
+
+SSID, mesh ID and channels are only displayed. Changing the mesh ID or a channel cuts the box off from the network.
+The page offers no way to switch off the firewall or the redirection to Tor.
+
+The regular LuCI interface remains available for advanced users. It can change anything, including the protections.
+
+## Where things are
+
+- Files: [status service](../files/usr/share/rpcd/ucode/yggbox) and
+  [pages](../files/www/luci-static/resources/view/yggbox/)
+- Your own firewall rules go into `/etc/config/firewall` or LuCI. Sections named `ygb_*` belong to yggbox and are
+  replaced by every update.
+- Your own Tor settings go into files in `/etc/tor/torrc.d/`.
+- See [updates](updates.md#what-survives-an-update) for what is kept.

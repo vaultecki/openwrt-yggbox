@@ -1,46 +1,46 @@
-# Vorlage für eigene Einstellungen:
+# Template for your own settings:
 #
 #   cp local.toml.example local.toml
 #
-# local.toml überschreibt einzelne Werte aus yggbox.toml und wird nicht eingecheckt.
-# Nur eintragen, was abweichen soll. Listen ersetzen die Liste aus yggbox.toml ganz.
+# local.toml overrides single values from yggbox.toml and is not committed.
+# Only enter what should differ. A list replaces the whole list from yggbox.toml.
 
 [admin]
-# Öffentliche SSH-Schlüssel, meist aus ~/.ssh/id_ed25519.pub. Nie den privaten eintragen.
-# Sie landen im Image: Images mit deinen Schlüsseln nicht an andere weitergeben.
+# Public SSH keys, usually from ~/.ssh/id_ed25519.pub. Never enter the private one.
+# They end up in the image: do not pass on images that contain your keys.
 ssh_keys = [
-  # "ssh-ed25519 AAAA... ich@rechner",
+  # "ssh-ed25519 AAAA... me@computer",
 ]
 
-# Eigener WLAN-Name. Den darf jede Box frei wählen.
+# Your own Wi-Fi name. Every box may choose its own.
 #[name]
-#ssid = "yggbox-garten"
+#ssid = "yggbox-garden"
 
-# Achtung: Mesh-ID und Kanäle müssen im ganzen Netz gleich sein. Eine Änderung
-# trennt die Box von allen, die sie nicht mitmachen. Sinnvoll für ein Testnetz:
-#mesh_id = "yggbox-test"        # gehört zu [name]
+# Careful: mesh ID and channels must be the same across the whole network. A change
+# cuts the box off from everyone who does not follow. Useful for a test network:
+#mesh_id = "yggbox-test"        # belongs to [name]
 #
 #[radio.5g]
-#channel = 36                   # ohne Radarerkennung, nur in Innenräumen
+#channel = 36                   # no radar detection, indoors only
 #
 #[radio.2g]
 #channel = 6
 
-# Keine Verbindung zu öffentlichen Peers, die Box bleibt im lokalen Netz:
+# No connection to public peers, the box stays in the local network:
 #[yggdrasil]
 #public_peers = false
 
-# iperf3-Port für andere im Ygg-Netz schließen:
+# Close the iperf3 port for others in the Yggdrasil network:
 #[test]
 #iperf = false
 
-# Eigenen Internetanschluss nicht für den Tor-Zugang anderer Boxen hergeben:
+# Do not share your internet connection for other boxes' Tor access:
 #[tor]
 #share = false
 
-# Updates aus eigener Quelle. Der Schlüssel kommt aus ./release.py key.
-# Als url geht auch ein Server im Ygg-Netz, z. B. "http://[201:...]/yggbox".
+# Updates from your own source. ./release.py key creates the key.
+# The url may also be a server in the Yggdrasil network, e.g. "http://[201:...]/yggbox".
 #[update]
-#url = "https://github.com/ich/mein-yggbox/releases/latest/download"
+#url = "https://github.com/me/my-yggbox/releases/latest/download"
 #keys = ["RWQ..."]
 #auto = true
