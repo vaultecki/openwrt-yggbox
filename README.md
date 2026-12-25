@@ -109,9 +109,7 @@ Grundsatz: Fällt Tor oder Yggdrasil aus, gibt es keine Verbindung statt einer d
 | LAN | Box | nur IPv6: DNS, NTP, ICMPv6; Verwaltung nur per Kabel |
 | Box selbst | WAN | braucht DHCP, NTP, Tor, Ygg-Peers und DNS zu deren Auflösung; wird nicht eigens beschränkt |
 
-Erreichbar heißt: aus dem ganzen Ygg-Netz, also auch weltweit, sobald eine Box öffentliche Peers hat.
-Es gibt kein schützendes NAT. Jedes Gerät braucht eine eigene Firewall, und das muss Nutzern klar gesagt
-werden. Private Geräte des Betreibers (NAS, Drucker) gehören nicht in dieses Netz.
+Erreichbar heißt: weltweit und ohne schützendes NAT, siehe [Vertrauensmodell](#vertrauensmodell).
 
 ## Namensauflösung
 
@@ -175,6 +173,29 @@ Bei einem Freifunk-artigen Netz ist das der Normalfall. Vorschlag:
 - Boxen mit WAN müssen ohne zentrales Verzeichnis gefunden werden. Idee: Jede Box fragt ihre direkten
   Nachbarn, und diese geben bekannte Zugänge mit Entfernung und Ablaufzeit weiter. Dafür brauchen
   wir vermutlich eigene Software.
+- Diese Angaben sind ungeprüft, eine böswillige Nachbarbox kann falsche einspeisen. Was das bedeutet, steht im
+  nächsten Abschnitt.
+
+## Vertrauensmodell
+
+Jeder darf mitmachen, also auch jemand mit bösen Absichten. Das Netz prüft und sperrt niemanden. Boxen und
+Clients müssen sich selbst schützen.
+
+| Wem man begegnet | Was er kann | Was davor schützt |
+|---|---|---|
+| Teilnehmer im Ygg-Netz | Clients direkt ansprechen, bei öffentlichen Peers weltweit | nur die Firewall des Geräts. NAS, Drucker und Ähnliches gehören nicht in dieses Netz |
+| Nachbarbox im Mesh | Verkehr verwerfen, bremsen, Umfang und Zeitpunkte beobachten | Inhalte zwischen Boxen verschlüsselt Yggdrasil. Gegen Störung hilft nur ein anderer Weg |
+| Nachbarbox, die einen Tor-Zugang anbietet (Meilenstein 6) | falsche Zugänge oder Entfernungen melden, um Verkehr anzuziehen oder ins Leere zu leiten | Tor prüft seine Gegenstellen selbst, mitlesen kann sie nicht. Boxen müssen Zugänge selbst testen und bei Ausfall wechseln |
+| Betreiber der eigenen Box | alles sehen, was nicht selbst verschlüsselt ist, und die Software ändern | HTTPS, Tor Browser, Yggdrasil auf dem eigenen Gerät |
+| Jemand in Funkreichweite | offenes WLAN mitlesen oder ein gleichnamiges WLAN ohne Tor aufspannen | dasselbe. Der Name „yggbox“ beweist nichts |
+
+Für den Betreiber: Gäste kommen nie mit der IP-Adresse seines Anschlusses ins Internet. LAN und WLAN werden nicht
+ins WAN weitergeleitet, unabhängig davon, ob der Funk verschlüsselt ist.
+
+**Protokolle.** yggbox zeichnet nicht auf, welche Namen Clients abfragen oder wohin sie sich verbinden. Das
+Systemprotokoll liegt nur im RAM, wird nicht verschickt und ist nach einem Neustart weg. Ganz leer ist es aber
+nicht: Der WLAN-Dienst vermerkt dort die MAC-Adressen von Geräten, die sich an- und abmelden. Außerdem kann ein
+Betreiber jederzeit mehr aufzeichnen.
 
 ## Grenzen
 
