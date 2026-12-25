@@ -1,0 +1,51 @@
+#!/bin/sh
+# WLAN: je Band ein Client-Netz und ein Mesh. Die Radios melden sich beim ersten
+# Start erst nach und nach an, deshalb warten. Klappt es nicht, bleibt dieses
+# Skript liegen und läuft beim nächsten Start erneut.
+. /etc/yggbox/build.conf
+
+find_radio() {
+	uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.band='$1'\$/\1/p" | head -n 1
+}
+
+n=0
+while r5="$(find_radio 5g)"; r2="$(find_radio 2g)"; [ -z "$r5" ] || [ -z "$r2" ]; do
+	n=$((n + 1))
+	if [ "$n" -gt 30 ]; then
+		logger -t yggbox "WLAN nicht eingerichtet: 5 GHz='$r5' 2,4 GHz='$r2'"
+		exit 1
+	fi
+	sleep 1
+done
+
+setup() { # radio band kanal breite
+	local radio="$1" band="$2" mode
+	mode="$(uci get "wireless.$radio.htmode")"
+	uci -q batch <<EOF
+set wireless.$radio.channel='$3'
+set wireless.$radio.htmode='${mode%%[0-9]*}$4'
+set wireless.$radio.country='$COUNTRY'
+set wireless.$radio.background_radar='0'
+set wireless.$radio.disabled='0'
+delete wireless.default_$radio
+set wireless.ap$band=wifi-iface
+set wireless.ap$band.device='$radio'
+set wireless.ap$band.ifname='ap$band'
+set wireless.ap$band.network='lan'
+set wireless.ap$band.mode='ap'
+set wireless.ap$band.encryption='none'
+set wireless.mesh$band=wifi-iface
+set wireless.mesh$band.device='$radio'
+set wireless.mesh$band.ifname='mesh$band'
+set wireless.mesh$band.network='mesh$band'
+set wireless.mesh$band.mode='mesh'
+set wireless.mesh$band.encryption='none'
+set wireless.mesh$band.mesh_fwding='0'
+EOF
+	uci set "wireless.ap$band.ssid=$SSID"
+	uci set "wireless.mesh$band.mesh_id=$MESH_ID"
+}
+setup "$r5" 5g "$CHANNEL_5G" "$WIDTH_5G"
+setup "$r2" 2g "$CHANNEL_2G" "$WIDTH_2G"
+uci commit wireless
+exit 0

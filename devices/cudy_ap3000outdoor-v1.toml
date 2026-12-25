@@ -1,0 +1,5 @@
+target = "mediatek/filogic"
+profile = "cudy_ap3000outdoor-v1"
+# Nur ein Netzwerkanschluss (PoE). OpenWrt macht ihn zum LAN und würde im Heimnetz
+# Adressen verteilen. Hier ist er WAN, samt Verwaltungszugang.
+single_port = "eth0"

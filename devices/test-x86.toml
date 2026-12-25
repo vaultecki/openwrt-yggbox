@@ -1,0 +1,5 @@
+# Kein echtes Gerät: liefert das Root-Dateisystem für die Tests
+target = "x86/64"
+profile = "generic"
+packages = ["tor"]
+test_only = true

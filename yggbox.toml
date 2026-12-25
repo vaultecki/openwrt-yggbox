@@ -1,0 +1,45 @@
+# Einstellungen für das yggbox-Image. Eigene Abweichungen gehören in local.toml.
+
+[name]
+ssid = "yggbox"        # Name des Client-WLANs
+mesh_id = "yggbox"     # muss im ganzen Netz gleich sein, sonst finden sich die Boxen nicht
+hostname = "yggbox"    # je Box wird ein Kürzel aus ihrem Ygg-Schlüssel angehängt
+
+[radio]
+country = "DE"
+
+# Kanal und Breite müssen ebenfalls im ganzen Netz gleich sein.
+[radio.5g]
+channel = 100
+width = 80
+priority = 0           # kleiner = bevorzugt
+
+[radio.2g]
+channel = 1
+width = 20
+priority = 1
+
+[yggdrasil]
+public_peers = true    # nur wirksam bei Boxen mit WAN
+# Einstieg ins öffentliche Netz. Aktuelle Liste:
+# https://github.com/yggdrasil-network/public-peers
+peers = [
+  "tls://ygg1.mk16.de:1338?key=0000000087ee9949eeab56bd430ee8f324cad55abf3993ed9b9be63ce693e18a",
+  "tls://ygg2.mk16.de:1338?key=000000d80a2d7b3126ea65c8c08fc751088c491a5cdd47eff11c86fa1e4644ae",
+  "tls://yggdrasil.neilalexander.dev:64648?key=ecbbcb3298e7d3b4196103333c3e839cfe47a6ca47602b94a6d596683f6bb358",
+]
+
+[admin]
+address = "fd79:6762:6f78::1"   # feste Adresse der Box im LAN, auch ohne Yggdrasil erreichbar
+ssh_keys = []                   # am besten in local.toml eintragen
+
+[test]
+iperf = true           # iperf3 aus dem Ygg-Netz erreichbar; nur für den Mesh-Test
+
+[openwrt]
+version = "25.12.7"
+
+# Prüfsummen der ImageBuilder zu genau dieser Version
+[openwrt.sha256]
+"mediatek/filogic" = "b858d8c0d7d9dce0dd36c462de5c8663729348df3b1e9fb64fe76ce4bda7d632"
+"x86/64" = "84464235e60b2da69131508881e353946ec9d4d9c2003cd5bad32094c69e271c"

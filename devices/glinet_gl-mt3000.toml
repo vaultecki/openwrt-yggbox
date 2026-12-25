@@ -1,0 +1,2 @@
+target = "mediatek/filogic"
+profile = "glinet_gl-mt3000"

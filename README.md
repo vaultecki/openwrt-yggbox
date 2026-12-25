@@ -1,0 +1,269 @@
+# openwrt-yggbox
+
+> so weil ich mal wieder in spielelaune bin. würde gerne was neu aufsetzen. einen image generator für
+> openwrt. wrt1900ac. 802.11s, yggdrasil, radvd, tor. verbindungen für clients nach außen gehen nur
+> über ygg oder tor
+
+Status 25.12.2026: Der Generator baut Images für den Mesh-Test (Meilenstein 1). Netz und Firewall sind in
+virtuellen Boxen getestet, auf echter Hardware noch nichts. **Tor ist noch nicht eingebaut**, Clients kommen
+mit diesen Images nur ins Ygg-Netz.
+
+## Bauen und testen
+
+```
+./build.sh                    # alle Geräte aus devices/
+./build.sh glinet_gl-mt3000   # nur eines
+./build.sh test-x86 && tests/run.sh   # Netz und Firewall ohne Router prüfen
+```
+
+Die Images liegen danach in `build/images/<gerät>/`. Nach dem Flashen ist die Box per Kabel unter
+`http://[fd79:6762:6f78::1]/` erreichbar, das Passwort ist leer und muss als Erstes gesetzt werden. Beim Cudy
+AP3000 Outdoor mit nur einem Anschluss geht es über die Adresse aus dem Heimnetz oder `192.168.74.1`.
+
+## Ziel
+
+So etwas wie Freifunk, aber ohne zentrale Server und Infrastruktur. Ein Befehl erzeugt ein fertiges
+OpenWrt-Image für einen der [unterstützten Router](HARDWARE.md). Wer eine Box damit flasht und aufstellt, ist dabei: Boxen
+finden sich per Funk-Mesh und verbinden sich über Yggdrasil.
+
+- **Clients sind vollwertige Teilnehmer.** Sie sind im Ygg-Netz direkt erreichbar und können selbst
+  Dienste anbieten.
+- **Nichts Zentrales.** Keine Anmeldung, keine Adressvergabe, kein Controller, kein VPN-Server. Fällt
+  das Internet aus, funktioniert das Netz lokal weiter.
+- **Ins übrige Internet nur über Tor**, nie direkt. Der Anschluss des Betreibers taucht dort nicht als
+  Absender auf.
+
+## Architektur
+
+```
+Client ──WLAN/LAN──> yggbox ──┬─ 200::/7 ──────> Yggdrasil ──┬─ 802.11s ──> andere yggbox
+                              │                              └─ WAN ──────> Ygg-Peers
+                              ├─ übriges TCP, DNS ──> Tor ───── WAN
+                              └─ alles andere ──────> reject
+```
+
+- **Mesh ist nur Transport.** Über 802.11s laufen ausschließlich Yggdrasil-Verbindungen. LAN und Mesh
+  werden nicht gebrückt, jede Box hat ihr eigenes Netz. Nachbarn finden sich per Ygg-Multicast.
+- **Adressen.** Jede Box leitet aus ihrem Schlüssel ein eigenes `/64` aus `300::/8` ab und verteilt es
+  per Router Advertisement.
+- **Kein IPv4 für Clients.** Kabel-LAN und WLAN sind reines IPv6. IPv4 gibt es nur am WAN-Port. Ziele, die nur
+  IPv4 können, erreicht Tor für den Client, siehe Namensauflösung.
+- **Umziehen.** Wechselt ein Client die Box, ändert sich seine Adresse. Wer eine feste will, lässt
+  Yggdrasil auf dem Gerät selbst laufen und peert mit der Box. Seine `200::/8`-Adresse zieht dann mit.
+- **Offenes Client-WLAN.** Kein Passwort, überall derselbe Netzname. Funkverkehr ist damit mitlesbar,
+  soweit ihn die Anwendungen nicht selbst verschlüsseln.
+- **Offenes Mesh.** Ein gemeinsames Mesh-Passwort passt nicht zu einem Netz, dem jeder beitreten kann.
+  Yggdrasil verschlüsselt Ende zu Ende, und über das Mesh ist nur Ygg-Peering erlaubt.
+- **Tor transparent.** TCP wird auf Tors `TransPort` umgeleitet, DNS auf `DNSPort`. `.onion` geht über
+  `AutomapHostsOnResolve`.
+
+- **Öffentliche Ygg-Peers.** Boxen mit WAN verbinden sich ab Werk mit einigen, abschaltbar. So finden
+  entfernte Inseln zueinander.
+
+## Funk
+
+Jede Box spannt zwei getrennte Meshes auf, daneben auf beiden Radios das Client-WLAN. Yggdrasil peert über
+beide und entscheidet selbst, welchen Weg es nimmt.
+
+| Band | Kanal | Breite | Aufgabe |
+|---|---|---|---|
+| 5 GHz | 100 | 80 MHz | bevorzugter, schneller Weg |
+| 2,4 GHz | 1 | 20 MHz | größere Reichweite, Ersatz bei Ausfall von 5 GHz |
+
+- **Netzweit gleiche Kanäle**, sonst finden sich die Boxen nicht. Deshalb gelten sie auch innen.
+- **Kanal 100, weil Boxen draußen stehen sollen.** 5250–5350 MHz ist in Deutschland nur innen erlaubt und
+  5150–5250 MHz draußen höchstens stark eingeschränkt. 5470–5725 MHz ist auch außen erlaubt, mit
+  Radarerkennung (DFS). Vor Veröffentlichung am aktuellen Text der Bundesnetzagentur prüfen.
+- **Radar.** Beim Start lauscht das Radio erst 60 Sekunden. Nach einem Radartreffer ist der Kanal
+  30 Minuten gesperrt. Solange trägt 2,4 GHz das Mesh. Die Box darf nicht dauerhaft auf einem anderen
+  5-GHz-Kanal bleiben, sondern muss danach auf 100 zurückkehren.
+- **2,4 GHz mit Kanal 1 und 20 MHz**, weil OpenWrt 25.12 auf oberen Kanälen Mesh-Fehler hat.
+- **Ländercode** ist Pflicht, sonst stimmen Kanäle, Leistung und Radarerkennung nicht. Standard: `DE`.
+- **Priorität.** Zwischen zwei Links zum selben Nachbarn wählt Yggdrasil den mit der kleineren `Priority`: 5 GHz
+  bekommt 0, 2,4 GHz bekommt 1. Fällt 5 GHz aus, dauerte der Wechsel im virtuellen Test rund 6 Sekunden. OpenWrts
+  Yggdrasil-Skript reicht `Priority` für Multicast nicht durch, das Image bringt deshalb eine ergänzte Kopie mit.
+- **Preis:** Mesh und Clients teilen sich auf beiden Bändern die Sendezeit. Mit jedem Hop auf demselben Kanal
+  sinkt der Durchsatz.
+
+## Firewall-Regeln
+
+Grundsatz: Fällt Tor oder Yggdrasil aus, gibt es keine Verbindung statt einer direkten.
+
+| Von | Nach | Regel |
+|---|---|---|
+| LAN | WAN | keine Weiterleitung, für IPv4 und IPv6 |
+| LAN | `200::/7` | direkt über Yggdrasil, nie über Tor; gilt auch für Ygg-Adressen aus öffentlichem DNS |
+| LAN, TCP | sonstige Ziele | Umleitung auf Tor |
+| LAN, DNS (Port 53) | beliebig | Umleitung auf den Resolver der Box |
+| LAN, DNS über TLS (Port 853) | beliebig | reject |
+| LAN, sonstiges UDP/ICMP | außerhalb | reject, damit Clients schnell auf TCP zurückfallen |
+| Yggdrasil | LAN | offen, Clients sind erreichbar |
+| Yggdrasil | Box | gesperrt außer ICMPv6, DNS für die eigenen Namen und Tor-Zugang für Nachbarboxen; keine Verwaltung |
+| Yggdrasil, LAN | über die Box ins WAN | gesperrt |
+| Mesh | Box | nur, was Yggdrasil zum Peering braucht |
+| LAN | Box | nur IPv6: DNS, NTP, ICMPv6; Verwaltung nur per Kabel |
+| Box selbst | WAN | nur DHCP, NTP, Tor, Ygg-Peers und DNS zu deren Auflösung |
+
+Erreichbar heißt: aus dem ganzen Ygg-Netz, also auch weltweit, sobald eine Box öffentliche Peers hat.
+Es gibt kein schützendes NAT. Jedes Gerät braucht eine eigene Firewall, und das muss Nutzern klar gesagt
+werden. Private Geräte des Betreibers (NAS, Drucker) gehören nicht in dieses Netz.
+
+## Namensauflösung
+
+Clients bekommen die Box als DNS-Server. Den Weg der Verbindung bestimmt danach allein die Zieladresse.
+
+| Name | Wer löst auf | Antwort | Weg |
+|---|---|---|---|
+| `drucker.local` | Client selbst per mDNS | Adresse im LAN | LAN |
+| `laptop.<box>.meshname` | DNS der Zielbox, über Yggdrasil | `300::/8` | Yggdrasil |
+| öffentlicher Name mit Ygg-Adresse | Tor `DNSPort` | `200::/7` | Yggdrasil |
+| `example.org`, `github.com` | Tor | virtuelle IPv6-Adresse | `TransPort`, Tor |
+| `xyz.onion` | Tor | virtuelle IPv6-Adresse | `TransPort`, Tor |
+
+**Tor übersetzt zwischen IPv6 und IPv4.** Der Client bekommt für jeden normalen Namen eine virtuelle
+IPv6-Adresse. Tor merkt sich den Namen dazu und übergibt ihn beim Verbinden dem Exit, der per IPv4 oder IPv6
+weitergeht. NAT64 und DNS64 sind nicht nötig.
+
+Ein kleiner eigener Resolver auf der Box entscheidet je Anfrage:
+
+1. `.meshname`: die zuständige Box fragen.
+2. `.onion`: an Tors `DNSPort`, der selbst eine virtuelle Adresse vergibt (`AutomapHostsOnResolve`).
+3. Alles andere: AAAA über Tors `DNSPort` abfragen. Liegt die Antwort in `200::/7`, geht sie unverändert an den
+   Client. Sonst holt der Resolver über Tors Kontrollport mit `MAPADDRESS ::=name` eine virtuelle Adresse.
+4. Anfragen nach A bekommen eine leere Antwort.
+
+Tors eigenes Automapping für alle Namen reicht nicht, weil es Ygg-Adressen verdecken würde. Schritt 2 und die
+Zuordnung aus Schritt 3 sind mit Tor 0.4.9.18 ausprobiert: `github.com`, das nur IPv4 hat, war über seine
+virtuelle IPv6-Adresse abrufbar.
+
+```
+TransPort [<LAN-Adresse>]:9040
+DNSPort 127.0.0.1:9053
+ControlPort 127.0.0.1:9051
+AutomapHostsOnResolve 1
+AutomapHostsSuffixes .onion
+VirtualAddrNetworkIPv6 [fd79:6762:746f::]/48
+```
+
+Nach einem Tor-Neustart sind die Zuordnungen weg, der Resolver darf Antworten deshalb nur kurz gültig machen.
+Außerdem braucht er eine Obergrenze, damit Clients den Speicher nicht mit Zufallsnamen füllen.
+
+**Namen zwischen Boxen:** Das [Meshname-Protokoll](https://github.com/zhoreeq/meshname/blob/master/protocol.md)
+kommt ohne Zentrale aus. `<box>` ist die Ygg-Adresse der Box in Base32, der Resolver rechnet daraus zurück,
+welche Box er fragen muss. Die Namen sind hässlich, funktionieren aber auch in abgetrennten Inseln und lassen
+sich nicht fälschen, ohne die Ygg-Adresse zu übernehmen. Lesbare Namen wie `.ygg` bietet
+[ALFIS](https://github.com/Revertron/Alfis) über eine Blockchain, später als Option. Beides gibt es nicht als
+OpenWrt-Paket, Meshname übernimmt der eigene Resolver mit.
+
+**Stolpersteine:**
+
+- OpenWrts `dnsmasq` blockiert `.onion` ab Werk (`rfc6761.conf`) und verwirft private Adressen als Antwort
+  (Rebind-Schutz). Es darf dem eigenen Resolver nicht im Weg stehen.
+- Zeigt ein öffentlicher Name auf eine Ygg-Adresse, sieht das Ziel die Ygg-Adresse des Clients. Eine Webseite
+  kann so einen Besuch über Tor mit dieser Adresse verknüpfen.
+- Firefox blockiert `.onion` selbst, bis `network.dns.blockDotOnion` auf `false` steht. Auch andere
+  Programme tun das (RFC 7686). Zuverlässig ist Tor Browser.
+- Benutzt ein Browser eigenes DNS über HTTPS, läuft das zwar durch Tor, kennt aber weder `.onion` noch
+  `.meshname`. DNS über TLS (Port 853) weist die Box ab.
+- Tor löst nur A, AAAA und PTR auf, also keine MX-, TXT- oder SRV-Einträge.
+- mDNS bleibt im eigenen LAN und wird nicht ins Mesh weitergeleitet.
+
+## Tor für Boxen ohne Internetanschluss
+
+Bei einem Freifunk-artigen Netz ist das der Normalfall. Vorschlag:
+
+- Jede Box hat einen eigenen Tor-Client. Ohne WAN geht er über einen Proxy auf der Ygg-Adresse einer Box
+  mit WAN hinaus. Diese sieht nur verschlüsselten Tor-Verkehr.
+- Der Proxy lässt nur Verbindungen zu bekannten Tor-Relays zu und ist kein allgemeiner Internetzugang.
+- Boxen mit WAN müssen ohne zentrales Verzeichnis gefunden werden. Idee: Jede Box fragt ihre direkten
+  Nachbarn, und diese geben bekannte Zugänge mit Entfernung und Ablaufzeit weiter. Dafür brauchen
+  wir vermutlich eigene Software.
+
+## Grenzen
+
+- Transparentes Tor verbirgt die IP, macht aber nicht anonym: Browser-Fingerprints, Logins und
+  App-Kennungen bleiben. Für Anonymität weiterhin Tor Browser benutzen.
+- Geräte ohne IPv6 funktionieren nicht. Programme mit fest eingetragenen IPv4-Adressen auch nicht, weil Tor nur
+  Namen übersetzt.
+- UDP geht nicht durch Tor: QUIC, VoIP, viele Spiele und VPNs funktionieren nicht. NTP für Clients
+  bietet die Box selbst an.
+- Der Provider einer Box mit WAN sieht, dass Tor und Yggdrasil benutzt werden.
+- Ganz ohne fremde Infrastruktur geht es nur lokal: Tor braucht seine Verzeichnisserver, und entfernte
+  Mesh-Inseln brauchen Ygg-Peers im Internet.
+
+## Bausteine
+
+Basis: OpenWrt 25.12.7 mit offiziellem ImageBuilder. Referenzgeräte sind GL.iNet GL-MT3000 und GL-MT6000
+(Target `mediatek/filogic`).
+
+| Aufgabe | Paket | Bemerkung |
+|---|---|---|
+| Yggdrasil | `yggdrasil`, `luci-proto-yggdrasil` | 0.5.12, als netifd-Protokoll |
+| Tor | `tor` | 0.4.9.18 |
+| Router Advertisements | `odhcpd-ipv6only` | schon im Standard-Image; `radvd` gibt es im Feed nicht mehr, Alternative wäre `uradvd` |
+| WLAN-Pakete von der Verwaltung trennen | `kmod-nft-bridge` | markiert sie in der Bridge |
+| Verwaltung | `luci` | im ImageBuilder nicht automatisch dabei |
+| 802.11s | `wpad-mesh-mbedtls` | ersetzt `wpad-basic-mbedtls`, das gar kein Mesh kann |
+
+## Hauptrisiko: 802.11s
+
+Die Referenzgeräte können Mesh und Access Point laut Treiber gleichzeitig. Ob das im Dauerbetrieb stabil
+läuft, zeigt erst der Mesh-Test, deshalb kommt er zuerst. Das Mesh bleibt abschaltbar: Ohne es verbinden
+sich die Boxen über Kabel oder WAN.
+
+Der WRT1900AC, mit dem die Idee anfing, braucht für Mesh eine freie Firmware im Entwurfsstadium und ist
+deshalb nur experimentell dabei. Details in [HARDWARE.md](HARDWARE.md).
+
+## Image-Generator
+
+```
+yggbox.toml          Einstellungen: Namen, Kanäle, Peers; eingecheckt
+local.toml           eigene Abweichungen, z. B. SSH-Schlüssel; in .gitignore
+devices/             ein Profil je Gerät: Target, Profilname, Radios, Zusatzpakete
+files/               Dateien fürs Image: Firewall, Ersteinrichtung
+render.py            prüft die Einstellungen und füllt files/
+build.sh             ImageBuilder laden, prüfen, Templates füllen, bauen
+tests/run.sh         zwei virtuelle Boxen: Peering, Sperren, Funkausfall
+```
+
+- Ein Image je Gerätetyp, gleich für alle Betreiber. Der Ygg-Schlüssel entsteht beim ersten Start, liegt also nie im Image.
+- Das Standard-Image enthält keine Geheimnisse und kann veröffentlicht werden. Nur so kann jeder
+  mitmachen. Das Verwaltungspasswort setzt der Betreiber beim ersten Start per Kabel.
+- `build.sh glinet_gl-mt3000` baut ein Gerät. Geräteabhängiges steht nur in `devices/`.
+
+## Verwaltung
+
+Per LuCI und SSH, nur über Kabel. Im Normalfall braucht ein Betreiber nur eine eigene Seite „yggbox“:
+
+| Status | Einstellungen |
+|---|---|
+| Nachbarn je Band mit Signal und aktivem Weg | Passwort, Name der Box |
+| eigene Ygg-Adresse und Netz | Internetanschluss: DHCP, PPPoE, statisch oder keiner |
+| Tor bereit oder nicht, und über welchen Zugang | öffentliche Ygg-Peers an/aus |
+| Radarsperre, RAM, Laufzeit, Version | Sendeleistung, SSH-Schlüssel |
+| | Update, Sicherung, Neustart |
+
+SSID, Mesh-ID und Kanäle zeigt die Seite nur an: Wer Mesh-ID oder Kanäle ändert, trennt die Box vom Netz.
+Tor-Zwang und Firewall lassen sich dort nicht abschalten.
+
+Die normale LuCI-Oberfläche bleibt für Fortgeschrittene erreichbar. Sie kann alles ändern, auch die
+Sperren. Bis zur eigenen Seite (Meilenstein 7) gibt es nur sie.
+
+## Meilensteine
+
+1. **Mesh-Test:** zwei Boxen, offenes Mesh auf beiden Bändern neben je einem Access Point, Kaltstart, 24 Stunden
+   Dauerlauf. Dazu Ausfall von 5 GHz und simulierter Radartreffer: Verbindung läuft über 2,4 GHz weiter
+   und kehrt danach auf 5 GHz zurück.
+2. **Grundimage:** `build.sh` baut reproduzierbar, die Box bootet, LAN und WLAN laufen.
+3. **Yggdrasil:** Clients an zwei Boxen erreichen sich gegenseitig direkt, die Verwaltung der
+   Boxen ist von dort gesperrt.
+4. **Tor und Sperre:** TCP, DNS und `.onion` laufen über Tor. Ein Mitschnitt am WAN zeigt keinen direkten
+   Client-Verkehr, auch beim Booten und bei gestopptem Tor.
+5. **Mesh einbinden:** Boxen peeren per Funk, auch über mehrere Hops und ohne WAN. Clients finden sich
+   per `.meshname`.
+6. **Tor ohne WAN:** Eine Box ohne Anschluss findet selbst einen Zugang und wechselt bei dessen Ausfall.
+7. **Eigene LuCI-Seite** mit Status und den wenigen nötigen Einstellungen.
+
+## Offene Fragen
+
+- Lesbare Namen über ALFIS von Anfang an oder später? Vorschlag: später, erst RAM-Bedarf messen.

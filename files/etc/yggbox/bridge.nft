@@ -1,0 +1,10 @@
+# Im LAN hängen Kabel und WLAN an einer Bridge. Pakete aus dem WLAN werden hier
+# markiert, damit die Firewall ihnen die Verwaltung verweigern kann.
+table bridge yggbox
+delete table bridge yggbox
+table bridge yggbox {
+	chain input {
+		type filter hook input priority 0; policy accept;
+		iifname { "ap5g", "ap2g" } meta mark set 0x79670000
+	}
+}
