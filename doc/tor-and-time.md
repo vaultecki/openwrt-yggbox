@@ -17,8 +17,8 @@ The service [yggbox-gate](../files/usr/sbin/yggbox-gate) finds a way out for it.
   itself does not respond for 30 seconds, the next one is tried and the old one is skipped for 10 minutes. If a path
   silently stops working, this only shows once Tor sends something, so it takes a little longer. A box whose own
   internet connection fails also switches to others this way.
-- **Limits.** At most 100 connections per gateway and 12 per source address. To stop sharing your connection, set
-  `share = false` under `[tor]` or switch it off in LuCI.
+- **Limits.** At most 100 connections per gateway and 12 per node, no matter which of its addresses it uses. To stop
+  sharing your connection, set `share = false` under `[tor]` or switch it off in LuCI.
 
 ## Time
 

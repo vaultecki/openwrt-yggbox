@@ -60,6 +60,10 @@ is() { local d="$1" want="$2" got; got="$("${@:3}" 2>&1)"; if [[ $got =~ $want ]
 flashed() { [ -s "$T/a/tmp/sysupgrade.log" ]; }
 sleep 1
 release 9.10.1
+is "status file stays valid JSON with any text" '^a"b\\c$' in_box a sh -c '
+	. /usr/share/libubox/jshn.sh
+	eval "$(sed -n "/^status() {/,/^}/p" /usr/sbin/yggbox-update)"
+	STATUS=/tmp/json-test; status current "a\"b\\c"; jsonfilter -i $STATUS -e "@.message"'
 is "new version is found" '^available 9.10.1' up check
 YGGBOX_KEY="$T/wrong.key" release 9.10.2
 is "foreign signature is rejected" '^error .*signature' up install

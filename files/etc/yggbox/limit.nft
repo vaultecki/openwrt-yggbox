@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Limits for the services that everybody in the Ygg network can reach: DNS, time, exchange
+# and Tor proxy. A table of its own in front of fw4, because fw4 accepts packets of known
+# connections before it gets to its rules, so a limit there would only count the first one.
+#
+# A node owns the address 2xx:... and the whole network 3xx:.../64. The mask makes both the
+# same, so that changing the address does not help. New nodes are free, hence the totals.
+#
+# UDP is limited by bytes: in a flood, the kernel merges many datagrams into one large packet
+# (GRO), which a limit in packets would count as one. 2 kbytes are about 20 DNS queries.
+# For bytes, the kernel allows rate plus burst at once.
+table ip6 yggbox_limit
+delete table ip6 yggbox_limit
+table ip6 yggbox_limit {
+	set udp_nodes {
+		type ipv6_addr
+		size 4096
+		flags dynamic,timeout
+		timeout 10s
+	}
+	set tcp_nodes {
+		type ipv6_addr
+		size 4096
+		flags dynamic,timeout
+		timeout 10s
+	}
+	chain input {
+		type filter hook input priority filter - 1; policy accept;
+		iifname != "ygg" return
+		udp dport { 53, 123, 9054 } update @udp_nodes { ip6 saddr & feff:ffff:ffff:ffff:: limit rate over 2 kbytes/second burst 2 kbytes } drop
+		udp dport 53 limit rate over 10 kbytes/second burst 10 kbytes drop
+		udp dport { 123, 9054 } limit rate over 10 kbytes/second burst 10 kbytes drop
+		tcp dport 9055 ct state new update @tcp_nodes { ip6 saddr & feff:ffff:ffff:ffff:: limit rate over 10/second burst 30 packets } drop
+		tcp dport 9055 ct state new limit rate over 50/second burst 100 packets drop
+	}
+}

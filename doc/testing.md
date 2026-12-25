@@ -16,7 +16,7 @@ there need no rebuild. Everything else comes from the image.
 
 | Suite | Checks | Internet |
 |---|---|---|
-| `tests/run.sh` | peering over both meshes, reachability between clients, all blocked paths including from the WAN, failure of the 5 GHz mesh | no |
+| `tests/run.sh` | peering over both meshes, reachability between clients, all blocked paths including from the WAN, rate limits, failure of the 5 GHz mesh | no |
 | `tests/tor.sh` | resolver, `.meshname`, `.onion`, browsing through Tor, no leaks at the WAN port | yes |
 | `tests/gate.sh` | four boxes in a chain, only the outer two with internet: finding gateways, the proxy's limits, time, a broken proxy, a box that disappears | yes |
 | `tests/gate.sh uplink` | the same, but at the end a box loses its internet connection instead | yes |

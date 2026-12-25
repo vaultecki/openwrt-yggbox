@@ -295,11 +295,13 @@ function resolve_public(name, cb) {
 
 // --- Names in the Ygg network --------------------------------------------------
 
+const MAX_MDNS = 50, MAX_MDNS_YGG = 25;     // the rest stays free for the own LAN
+
 let mdns = { sock: null, jobs: {} };
 
-function resolve_lan(host, cb) {
+function resolve_lan(host, cb, limit) {
 	let name = `${host}.local`, id = random16();
-	if (!mdns.sock || mdns.jobs[id] || length(mdns.jobs) >= 50)
+	if (!mdns.sock || mdns.jobs[id] || length(mdns.jobs) >= limit)
 		return cb(SERVFAIL, []);
 	let job = mdns.jobs[id] = { name };
 	job.done = (rcode, addrs) => {
@@ -325,12 +327,12 @@ function mdns_receive() {
 		job.done(NOERROR, addrs);
 }
 
-function resolve_own(host, cb) {
+function resolve_own(host, cb, limit) {
 	if (host == '')
 		return cb(NOERROR, [ own ]);
 	if (!valid_name(host) || index(host, '.') >= 0)
 		return cb(NXDOMAIN, []);
-	resolve_lan(host, cb);
+	resolve_lan(host, cb, limit);
 }
 
 function resolve_meshname(name, cb) {
@@ -340,7 +342,7 @@ function resolve_meshname(name, cb) {
 	if (!addr || !is_ygg(addr))
 		return cb(NXDOMAIN, []);
 	if (own && arrtoip(addr) == arrtoip(own))
-		return resolve_own(join('.', labels), cb);
+		return resolve_own(join('.', labels), cb, MAX_MDNS);
 	ask({ family: socket.AF_INET6, address: arrtoip(addr), port: 53 }, name, 6000, (r) => {
 		if (!r)
 			return cb(SERVFAIL, []);
@@ -401,7 +403,7 @@ function ygg_query(q, reply) {
 	if (q.type != AAAA)
 		return reply(NOERROR, [], true);
 	resolve_own(substr(q.name, 0, max(0, length(q.name) - length(zone) - 1)),
-		(rcode, addrs) => reply(rcode, addrs, true));
+		(rcode, addrs) => reply(rcode, addrs, true), MAX_MDNS_YGG);
 }
 
 function open_socket(address, port) {

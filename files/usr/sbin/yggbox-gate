@@ -307,7 +307,10 @@ function proxy_accept() {
 	let peer = {}, s = proxy.s.accept(peer, socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC);
 	if (!s)
 		return;
-	let from = peer.address;
+	// A node also owns 3xx:.../64. Count all of its addresses as one, else it gets round the limit
+	let from = iptoarr(peer.address);
+	from[0] &= 0xfe;
+	from = join('.', slice(from, 0, 8));
 	if (!serving() || conns >= MAX_CONNS || (per_box[from] ?? 0) >= MAX_PER_BOX)
 		return s.close();
 	let c = { id: `c${++next_id}`, from, head: '', a: { s, out: '' } };

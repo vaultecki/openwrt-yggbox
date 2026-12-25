@@ -25,11 +25,16 @@ ip -n a route add 192.168.1.0/24 dev br-lan
 ip -n inet route add 192.168.1.0/24 via 198.51.100.2
 deny "client cannot reach the WAN directly (IPv4)" C ca "http://198.51.100.1:8000/"
 ip -n inet -6 route add 300::/8 via 2001:db8::2
+deny "box does not answer pings from the WAN over IPv6" ip netns exec inet ping -6 -c1 -W1 2001:db8::2
+ip -n inet -6 neigh flush dev eth0
+check "but neighbour discovery on the WAN works" sh -c "ip netns exec inet ping -6 -c1 -W1 2001:db8::2; ip -n inet -6 neigh show 2001:db8::2 | grep lladdr"
 deny "WAN cannot reach clients" ip netns exec inet ping -6 -c1 -W1 "$A"
 
 # Cross-check: with the firewall open, the same connections must work
 ip netns exec a nft delete table ip6 yggbox_tor
 ip netns exec a nft insert rule inet fw4 forward accept
+ip netns exec a nft insert rule inet fw4 input accept
+check "cross-check: without firewall the box would answer the WAN" ip netns exec inet ping -6 -c1 -W1 2001:db8::2
 check "cross-check: without firewall the client would reach the WAN (IPv6)" C ca "http://[2001:db8::1]:8000/"
 check "cross-check: without firewall the client would reach the WAN (IPv4)" C ca "http://198.51.100.1:8000/"
 check "cross-check: without firewall a ping would reach the WAN" ip netns exec ca ping -6 -c1 -W1 2001:db8::1
@@ -37,6 +42,22 @@ check "cross-check: without firewall the WAN would reach the client" ip netns ex
 in_box a fw4 restart >/dev/null 2>&1
 deny "blocked again after restarting the firewall" C ca "http://[2001:db8::1]:8000/"
 check "forwarding is on (blocking tests are meaningful)" sh -c "! grep -q 'forwarding is off' $T/a.log"
+# Limits per node, whatever address it uses. a is asked for its own name, which it answers at once
+# (4 kbytes at once are at most 77 queries of 53 bytes, plus what is refilled meanwhile)
+H="$(dirname "$(readlink -f "$0")")/helper.py"
+BOXA="$(in_box a ip -6 addr show dev ygg | grep -oP 'inet6 \K2[0-9a-f]{2}:[0-9a-f:]+' | head -n1)"
+ZONE="$(python3 -c 'import base64,ipaddress,sys;print(base64.b32encode(ipaddress.ip_address(sys.argv[1]).packed).decode().rstrip("=").lower())' "$BOXA").meshname"
+B2="$(python3 -c 'import ipaddress,sys;print(ipaddress.ip_address(sys.argv[1])+1)' "$B")"
+ip -n cb addr add "$B2/64" dev eth0 nodad
+flood() { ip netns exec cb python3 "$H" flood "$BOXA" "$ZONE" 300 "$@"; }
+within() { [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
+n="$(flood "$B" "$B2")"; check "DNS flood from one node with two addresses is limited ($n of 300 answered)" within "$n" 20 90
+sleep 3
+n="$(ip netns exec cb python3 "$H" flood "$BOXA" "$ZONE" 5)"; check "normal queries get through again" within "$n" 5 5
+ip netns exec a nft delete table ip6 yggbox_limit
+n="$(flood "$B" "$B2")"; check "cross-check: without the limit more would be answered ($n)" within "$n" 150 300
+in_box a fw4 restart >/dev/null 2>&1
+check "limits are back after restarting the firewall" ip netns exec a nft list table ip6 yggbox_limit
 # Without a basic connection, the blocking and failure tests say nothing
 [ $fail = 0 ] || summary
 

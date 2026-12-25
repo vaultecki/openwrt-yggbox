@@ -84,6 +84,9 @@ is "5 MB arrive completely through the proxy" '^5000000$' speed cc
 is "proxy does not connect to arbitrary targets" '403' ip netns exec cc python3 "$H" connect "$AA" 198.51.100.1:3128
 is "proxy does not resolve names" '403' ip netns exec cc python3 "$H" connect "$AA" example.org:443
 
+CC="$(client_ip cc)"; CC2="$(python3 -c 'import ipaddress,sys;print(ipaddress.ip_address(sys.argv[1])+1)' "$CC")"
+ip -n cc addr add "$CC2/64" dev eth0 nodad; sleep 1
+is "proxy keeps at most 12 connections per node, even from two addresses" '^12$' ip netns exec cc python3 "$H" hold "$AA" 20 "$CC" "$CC2"
 is "c gets the time from both gateways" "$AD $AA" cat "$T/c/tmp/yggbox/ntp"
 is "time server of a is reachable over Yggdrasil" 'stratum [1-9] offset -?[01]$' ip netns exec cc python3 "$H" ntp "$AA"
 ntp_c() { timeout 8 ip netns exec c chroot "$T/c" /usr/sbin/ntpd -n -d -w -p "$AA"; }

@@ -36,6 +36,9 @@ addresses of devices that join and leave. An operator can also record more at an
 
 ## Limits
 
+- DNS, time and Tor access are rate-limited per node and in total. New Yggdrasil nodes cost nothing, though: someone
+  using many of them can still use up the totals, so that other boxes get no answers. The box itself and its LAN keep
+  working.
 - Transparent Tor hides the IP address but does not make anyone anonymous. Browser fingerprints, logins and app
   identifiers remain. Use Tor Browser for anonymity.
 - Devices without IPv6 do not work. Neither do programs with hard-coded IPv4 addresses, because Tor only translates

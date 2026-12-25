@@ -37,7 +37,7 @@ Principle: if Tor or Yggdrasil fails, there is no connection rather than a direc
 | LAN, DNS over TLS (port 853) | anywhere except `200::/7` | rejected |
 | LAN, other UDP/ICMP | outside | rejected, so that clients quickly fall back to TCP |
 | Yggdrasil | LAN | open, clients are reachable |
-| Yggdrasil | box | closed except ICMPv6, DNS for the box's own names, NTP and [Tor access](tor-and-time.md) (UDP 9054, TCP 9055); no administration |
+| Yggdrasil | box | closed except ICMPv6, DNS for the box's own names, NTP and [Tor access](tor-and-time.md) (UDP 9054, TCP 9055). These services have [rate limits](../files/etc/yggbox/limit.nft) per node and in total; no administration |
 | Yggdrasil, LAN | WAN through the box | closed |
 | Mesh | box | only what Yggdrasil needs for peering |
 | LAN | box | IPv6 only: DNS, NTP, DHCPv6 (information only, no addresses), ICMPv6; administration only by cable |

@@ -12,14 +12,20 @@
 # the image, and it states size and checksum of every image. Downloads go through Tor,
 # except from Ygg addresses, which Tor cannot reach.
 . /etc/yggbox/build.conf
+. /usr/share/libubox/jshn.sh
 DIR=/tmp/yggbox/update
 STATUS=/tmp/yggbox/update.json
 VERSION=
 AVAILABLE=
 
 status() { # state text; %s in the text stands for $VERSION, po/ holds the translations
-	printf '{ "state": "%s", "message": "%s", "version": "%s", "available": "%s", "time": %s }\n' \
-		"$1" "$2" "$VERSION" "$AVAILABLE" "$(date +%s)" >"$STATUS.new"
+	json_init
+	json_add_string state "$1"
+	json_add_string message "$2"
+	json_add_string version "$VERSION"
+	json_add_string available "$AVAILABLE"
+	json_add_int time "$(date +%s)"
+	json_dump >"$STATUS.new"
 	mv "$STATUS.new" "$STATUS"
 	[ "$1" != error ] || { logger -t yggbox-update "$2"; echo "$2" >&2; }
 }

@@ -109,6 +109,44 @@ def query(server, name, qtype="AAAA"):
     print("no reply")
 
 
+def flood(server, name, count, *sources):
+    """Sends DNS queries in one go, alternating between the source addresses. Prints the number of replies."""
+    socks = []
+    for a in sources or ("::",):
+        s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+        s.bind((a, 0))
+        s.connect((server, 53))
+        s.settimeout(1)
+        socks.append(s)
+    q = struct.pack(">HHHHHH", 1, 256, 1, 0, 0, 0) + encode(name) + struct.pack(">HH", 28, 1)
+    for i in range(int(count)):
+        socks[i % len(socks)].send(q)
+    n = 0
+    for s in socks:
+        try:
+            while s.recv(2000):
+                n += 1
+        except OSError:
+            pass
+    print(n)
+
+
+def hold(server, count, *sources):
+    """Opens connections to the proxy of a box. Prints how many of them it keeps."""
+    socks = [socket.create_connection((server, 9055), 5, (sources[i % len(sources)], 0)) for i in range(int(count))]
+    time.sleep(2)
+    n = 0
+    for s in socks:
+        s.setblocking(False)
+        try:
+            s.recv(1)
+        except BlockingIOError:
+            n += 1
+        except OSError:
+            pass
+    print(n)
+
+
 def transparent(path):
     """Accepts connections redirected by nft and passes them on through connect_proxy."""
     def handle(c):
@@ -184,4 +222,4 @@ def connect(server, target):
     print(s.recv(100).split(b"\r\n")[0].decode())
 
 
-{"web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])
+{"flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])
