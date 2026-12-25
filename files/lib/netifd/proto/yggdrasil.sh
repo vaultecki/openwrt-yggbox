@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # yggbox: Kopie aus openwrt/packages (openwrt-25.12, net/yggdrasil 0.5.12-r2),
-# am 25.12.2026 ergänzt um die Option "priority" für Multicast-Interfaces.
+# am 25.12.2026 ergänzt um die Option "priority" für Multicast-Interfaces
+# und "public_peers": 0 lässt alle Peers mit gesetztem "public" weg.
 
 
 [ -n "$INCLUDE_ONLY" ] || {
@@ -16,6 +17,7 @@ proto_yggdrasil_init_config() {
 	# Yggdrasil
 	proto_config_add_string "private_key"
 	proto_config_add_boolean "allocate_listen_addresses"
+	proto_config_add_boolean "public_peers"
 
 	# Jumper
 	proto_config_add_boolean "jumper_enable"
@@ -28,8 +30,11 @@ proto_yggdrasil_setup_peer_if_non_interface() {
 	local peer_config="$1"
 	local peer_address
 	local peer_interface
+	local peer_public
 	config_get peer_address "${peer_config}" "address"
 	config_get peer_interface "${peer_config}" "interface"
+	config_get_bool peer_public "${peer_config}" "public" 0
+	[ "$peer_public" = 1 ] && [ "$public_peers" = 0 ] && return
 	if [ -z ${peer_interface} ]; then
 		json_add_string "" ${peer_address}
 	fi;
@@ -175,6 +180,7 @@ proto_yggdrasil_setup() {
 	local whitelisted_keys
 	local node_info
 	local node_info_privacy
+	local public_peers
 
 	config_load network
 	config_get private_key "${config}" "private_key"
@@ -182,6 +188,7 @@ proto_yggdrasil_setup() {
 	config_get mtu "${config}" "mtu"
 	config_get node_info "${config}" "node_info"
 	config_get node_info_privacy "${config}" "node_info_privacy"
+	config_get_bool public_peers "${config}" "public_peers" 1
 
 	if [ -z $private_key ]; then
 		proto_yggdrasil_generate_keypair

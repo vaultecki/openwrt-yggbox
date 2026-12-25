@@ -13,7 +13,7 @@ import tomllib
 ROOT = pathlib.Path(__file__).resolve().parent
 PACKAGES = [
     "-wpad-basic-mbedtls", "wpad-mesh-mbedtls",
-    "yggdrasil", "luci-proto-yggdrasil", "luci",
+    "yggdrasil", "luci-proto-yggdrasil", "luci", "luci-i18n-base-de",
     "tor", "ucode-mod-socket", "ucode-mod-uloop", "ucode-mod-ubus",
     "kmod-nft-bridge", "iw", "iperf3", "tcpdump-mini",
 ]
@@ -80,7 +80,8 @@ def main():
         "CHANNEL_2G": radio["2g"]["channel"], "WIDTH_2G": radio["2g"]["width"], "PRIO_2G": radio["2g"]["priority"],
         "ADMIN_ADDRESS": cfg["admin"]["address"],
         "SINGLE_PORT": dev.get("single_port", ""),
-        "PEERS": " ".join(cfg["yggdrasil"]["peers"]) if cfg["yggdrasil"]["public_peers"] else "",
+        "PEERS": " ".join(cfg["yggdrasil"]["peers"]),
+        "PUBLIC_PEERS": int(cfg["yggdrasil"]["public_peers"]),
         "SHARE_TOR": int(cfg["tor"]["share"]),
         "TEST_IPERF": int(cfg["test"]["iperf"]),
     }

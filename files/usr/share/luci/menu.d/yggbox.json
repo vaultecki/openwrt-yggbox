@@ -1,0 +1,18 @@
+{
+	"admin/yggbox": {
+		"title": "yggbox",
+		"order": 1,
+		"action": { "type": "firstchild" },
+		"depends": { "acl": [ "yggbox" ] }
+	},
+	"admin/yggbox/status": {
+		"title": "Status",
+		"order": 1,
+		"action": { "type": "view", "path": "yggbox/status" }
+	},
+	"admin/yggbox/settings": {
+		"title": "Einstellungen",
+		"order": 2,
+		"action": { "type": "view", "path": "yggbox/settings" }
+	}
+}

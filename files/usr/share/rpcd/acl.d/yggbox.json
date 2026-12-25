@@ -1,0 +1,12 @@
+{
+	"yggbox": {
+		"description": "yggbox: Status und Einstellungen",
+		"read": {
+			"ubus": { "yggbox": [ "status" ] },
+			"uci": [ "network", "system", "wireless", "yggbox" ]
+		},
+		"write": {
+			"uci": [ "network", "system", "wireless", "yggbox" ]
+		}
+	}
+}

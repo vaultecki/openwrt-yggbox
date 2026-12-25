@@ -95,7 +95,8 @@ ubusd & sleep 1
 netifd & sleep 4
 fw4 start
 while :; do yggbox-dns fd79:6762:6f78::1 br-lan 5; sleep 1; done &
-odhcpd & uhttpd -f -h /www -p '[::]:80' &
+odhcpd & rpcd &
+uhttpd -f -h /www -p '[::]:80' -u /ubus -x /cgi-bin -T 60 -t 60 &
 wait
 S
 for b in $BOXES; do
@@ -104,8 +105,9 @@ for b in $BOXES; do
 	for d in null zero urandom random; do touch "$T/$b/dev/$d"; mount --bind /dev/$d "$T/$b/dev/$d"; done
 	mkdir -p "$T/$b/dev/net"; touch "$T/$b/dev/net/tun"; mount --bind /dev/net/tun "$T/$b/dev/net/tun"
 	mount --rbind /proc "$T/$b/proc"
-	# Resolver aus dem Arbeitsverzeichnis, dann muss man nicht jedes Mal neu bauen
+	# Eigene Programme und Seiten aus dem Arbeitsverzeichnis, dann muss man nicht jedes Mal neu bauen
 	cp files/usr/sbin/* "$T/$b/usr/sbin/"
+	cp -r files/usr/share "$T/$b/usr/"; cp -r files/www "$T/$b/"
 	cp "$T/start.sh" "$T/$b/start.sh"
 	ip netns exec $b sh -c "mount -t sysfs sysfs '$T/$b/sys' && exec chroot '$T/$b' /bin/sh /start.sh" >"$T/$b.log" 2>&1 &
 done

@@ -6,7 +6,7 @@
 
 Status 25.12.2026: Der Generator baut Images mit Mesh, Yggdrasil, Tor und eigener Namensauflösung. Netz,
 Firewall, Resolver und Tor sind in virtuellen Boxen getestet, **auf echter Hardware noch nichts**. Das gilt auch
-für Boxen ohne Internetanschluss: Sie holen sich Tor-Zugang und Uhrzeit bei anderen Boxen.
+für die LuCI-Seite und für Boxen ohne Internetanschluss, die sich Tor-Zugang und Uhrzeit bei anderen Boxen holen.
 
 ## Bauen und testen
 
@@ -16,6 +16,7 @@ für Boxen ohne Internetanschluss: Sie holen sich Tor-Zugang und Uhrzeit bei and
 ./build.sh test-x86           # Testsystem für die folgenden Zeilen
 tests/run.sh                  # Peering, Sperren, Funkausfall
 tests/tor.sh                  # Resolver und Tor, braucht Internet
+tests/luci.sh                 # Statusdienst und Schalter der LuCI-Seite
 tests/gate.sh                 # vier Boxen: Tor und Zeit ohne Anschluss, braucht Internet
 tests/gate.sh anschluss       # dasselbe, am Ende verliert eine Box ihr Internet
 ```
@@ -183,14 +184,14 @@ Tor-Client. Der Dienst [yggbox-gate](files/usr/sbin/yggbox-gate) sucht ihm einen
   funktionieren, fällt das erst auf, wenn Tor etwas sendet, und dauert dann etwas länger. Auch eine Box, deren
   Internetanschluss ausfällt, weicht so auf andere aus.
 - **Begrenzung.** Höchstens 100 Verbindungen je Zugang, 12 je Box. Wer seinen Anschluss nicht teilen will, setzt
-  `share = false` unter `[tor]`.
+  `share = false` unter `[tor]` oder schaltet es in LuCI ab.
 
 **Uhrzeit.** Router haben meist keine Uhr mit Batterie, und Tor braucht eine richtige Zeit. Boxen mit Internet
 nehmen die üblichen NTP-Server, die anderen fragen bis zu drei bekannte Zugänge. Yggdrasil selbst braucht keine
 richtige Uhr, das Finden klappt also auch vorher. Clients bekommen die Zeit immer von ihrer Box: Sie kündigt sich
 per DHCPv6 an, und Anfragen an fremde Zeitserver landen ebenfalls bei ihr.
 
-Den aktuellen Stand zeigt `cat /tmp/yggbox/status` auf der Box.
+Den aktuellen Stand zeigt die [LuCI-Seite](#verwaltung) oder `cat /tmp/yggbox/status` auf der Box.
 
 ## Vertrauensmodell
 
@@ -259,7 +260,8 @@ devices/             ein Profil je Gerät: Target, Profilname, Radios, Zusatzpak
 files/               Dateien fürs Image: Firewall, Ersteinrichtung
 render.py            prüft die Einstellungen und füllt files/
 build.sh             ImageBuilder laden, prüfen, Templates füllen, bauen
-tests/               virtuelle Boxen: run.sh fürs Netz, tor.sh für Resolver und Tor, gate.sh für Boxen ohne Anschluss
+tests/               virtuelle Boxen: run.sh fürs Netz, tor.sh für Resolver und Tor, gate.sh für Boxen ohne
+                     Anschluss, luci.sh für die Verwaltungsseite
 ```
 
 - Ein Image je Gerätetyp, gleich für alle Betreiber. Der Ygg-Schlüssel entsteht beim ersten Start, liegt also nie im Image.
@@ -269,21 +271,25 @@ tests/               virtuelle Boxen: run.sh fürs Netz, tor.sh für Resolver un
 
 ## Verwaltung
 
-Per LuCI und SSH, nur über Kabel. Im Normalfall braucht ein Betreiber nur eine eigene Seite „yggbox“:
+Per LuCI und SSH, nur über Kabel. Nach der Anmeldung öffnet sich die Seite „yggbox“, die im Normalfall reicht:
 
 | Status | Einstellungen |
 |---|---|
-| Nachbarn je Band mit Signal und aktivem Weg | Passwort, Name der Box |
-| eigene Ygg-Adresse und Netz | Internetanschluss: DHCP, PPPoE, statisch oder keiner |
-| Tor bereit oder nicht, und über welchen Zugang | öffentliche Ygg-Peers an/aus |
-| Radarsperre, RAM, Laufzeit, Version | Sendeleistung, SSH-Schlüssel |
-| | Update, Sicherung, Neustart |
+| Nachbarn je Band mit Signal und aktivem Weg | Name der Box |
+| eigene Ygg-Adresse, Netz und Meshname | Internetanschluss: DHCP, PPPoE, statisch oder keiner |
+| Tor bereit oder nicht, über welchen Zugang, bekannte Zugänge | öffentliche Ygg-Peers an/aus |
+| Funk: Kanal, Radarsperre, falscher Kanal | Tor-Zugang teilen an/aus |
+| RAM, Laufzeit, Version | Sendeleistung |
+| | Links zu Passwort, SSH-Schlüssel, Update, Neustart |
 
 SSID, Mesh-ID und Kanäle zeigt die Seite nur an: Wer Mesh-ID oder Kanäle ändert, trennt die Box vom Netz.
-Tor-Zwang und Firewall lassen sich dort nicht abschalten.
+Tor-Zwang und Firewall lassen sich dort nicht abschalten. Was hier eingestellt wird, überschreibt die
+Ersteinrichtung bei einem Update nicht.
 
-Die normale LuCI-Oberfläche bleibt für Fortgeschrittene erreichbar. Sie kann alles ändern, auch die
-Sperren. Bis zur eigenen Seite (Meilenstein 7) gibt es nur sie.
+Die normale LuCI-Oberfläche bleibt für Fortgeschrittene erreichbar. Sie kann alles ändern, auch die Sperren.
+
+Dateien: [Statusdienst](files/usr/share/rpcd/ucode/yggbox) und
+[Seiten](files/www/luci-static/resources/view/yggbox/). Texte gibt es bisher nur auf Deutsch.
 
 ## Meilensteine
 

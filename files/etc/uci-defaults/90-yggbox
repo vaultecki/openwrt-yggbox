@@ -58,7 +58,6 @@ set dhcp.lan.ra='server'
 set dhcp.lan.ra_default='2'
 delete dhcp.lan.ra_flags
 add_list dhcp.lan.ra_flags='other-config'
-set system.@system[0].hostname='$HOSTNAME-$(echo "$pub" | cut -c1-6)'
 set system.ntp.enabled='0'
 EOF
 
@@ -71,6 +70,16 @@ delete dhcp.lan.dns
 add_list dhcp.lan.dns='$ADMIN_ADDRESS'
 EOF
 
+# Was der Betreiber auf der Seite „yggbox“ einstellt, bleibt bei Updates erhalten
+[ "$(uci -q get system.@system[0].hostname)" != OpenWrt ] ||
+	uci set "system.@system[0].hostname=$HOSTNAME-$(echo "$pub" | cut -c1-6)"
+[ -n "$(uci -q get network.ygg.public_peers)" ] || uci set "network.ygg.public_peers=$PUBLIC_PEERS"
+touch /etc/config/yggbox
+uci -q get yggbox.main >/dev/null || uci -q batch <<EOF
+set yggbox.main=yggbox
+set yggbox.main.share_tor='$SHARE_TOR'
+EOF
+
 i=0
 while uci -q delete "network.ygg_peer$i"; do i=$((i + 1)); done
 i=0
@@ -78,6 +87,7 @@ set -f
 for peer in $PEERS; do
 	uci set "network.ygg_peer$i=yggdrasil_ygg_peer"
 	uci set "network.ygg_peer$i.address=$peer"
+	uci set "network.ygg_peer$i.public=1"
 	i=$((i + 1))
 done
 set +f
@@ -85,12 +95,13 @@ set +f
 if [ -n "$SINGLE_PORT" ]; then
 	# Einziger Anschluss: normaler WAN-Port, dazu eine feste Adresse für die
 	# Verwaltung, wenn ein Rechner direkt am Kabel hängt.
+	wan_proto="$(uci -q get network.wan.proto)"
 	uci -q batch <<EOF
 del_list network.@device[0].ports='$SINGLE_PORT'
 set network.@device[0].bridge_empty='1'
 set network.wan=interface
 set network.wan.device='$SINGLE_PORT'
-set network.wan.proto='dhcp'
+set network.wan.proto='${wan_proto:-dhcp}'
 set network.wan6=interface
 set network.wan6.device='$SINGLE_PORT'
 set network.wan6.proto='dhcpv6'

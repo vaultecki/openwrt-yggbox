@@ -142,6 +142,15 @@ def transparent(path):
         threading.Thread(target=handle, args=(s.accept()[0],), daemon=True).start()
 
 
+def web(path, host, port):
+    """Unix-Socket, der zu einem Webserver im Namespace führt."""
+    s = socket.socket(socket.AF_UNIX)
+    os.chdir(os.path.dirname(path) or ".")  # Socketpfade dürfen nur etwa 100 Zeichen haben
+    s.bind(os.path.basename(path))
+    s.listen(50)
+    serve(s, lambda c: both(c, socket.create_connection((host, int(port)))))
+
+
 def ntp(server):
     """Fragt einen Zeitserver und gibt Stratum und Abweichung aus."""
     s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
@@ -175,4 +184,4 @@ def connect(server, target):
     print(s.recv(100).split(b"\r\n")[0].decode())
 
 
-{"transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])
+{"web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])

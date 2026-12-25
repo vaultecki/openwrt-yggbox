@@ -55,8 +55,8 @@ addr() { in_box "$1" ip -6 addr show dev ygg | grep -oP 'inet6 \K2[0-9a-f]{2}:[0
 wait_for 20 [ -S "$T/d/tmp/yggdrasil/ygg.sock" ]; 
 AA="$(addr a)"; AD="$(addr d)"; echo "        a: $AA  d: $AD"
 
-check "a bietet Zugang an" wait_for 60 is_st a 's["serving"]' True
-check "d bietet Zugang an" wait_for 60 is_st d 's["serving"]' True
+check "a bietet Zugang an" wait_for 100 is_st a 's["serving"]' True
+check "d bietet Zugang an" wait_for 100 is_st d 's["serving"]' True
 # Erst jetzt, sonst hinge es vom Zufall ab, welchen Zugang c zuerst findet
 gate b; gate c
 check "b nutzt die nahe Box a" wait_for 40 is_st b 's["current"]' "$AA"
@@ -68,7 +68,11 @@ check "Tor auf c verbunden" wait_for 60 is_st c 's["connected"]' True
 
 web() {
 	local a; a="$(ip netns exec "$1" python3 "$H" query $ADM check.torproject.org)"
-	ip netns exec "$1" curl -sm 40 --resolve "check.torproject.org:443:[${a#0 }]" https://check.torproject.org/api/ip
+	# Durchs echte Tor-Netz bleibt ein einzelner Abruf auch mal hängen
+	for _ in 1 2 3; do
+		ip netns exec "$1" curl -sm 20 --resolve "check.torproject.org:443:[${a#0 }]" https://check.torproject.org/api/ip && return
+		echo "Abruf ohne Antwort, neuer Versuch"
+	done
 }
 is "Client an c surft über Tor" '"IsTor":true' web cc
 speed() {

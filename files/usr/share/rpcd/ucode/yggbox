@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: 2026 ecki
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Liefert der LuCI-Seite „yggbox“ den Zustand der Box. Ändert nichts.
+'use strict';
+
+import * as fs from 'fs';
+import * as socket from 'socket';
+import { cursor } from 'uci';
+
+const YGG_ADMIN = '/tmp/yggdrasil/ygg.sock';
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+
+function run(cmd) {
+	let p = fs.popen(`${cmd} 2>/dev/null`), out = p?.read('all');
+	p?.close();
+	return out ?? '';
+}
+
+function ask_ygg(request) {
+	let s = socket.create(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC), buf = '', reply = null;
+	if (s?.connect({ family: socket.AF_UNIX, path: YGG_ADMIN }) &&
+	    s.send(sprintf('%J\n', { request }), socket.MSG_NOSIGNAL)) {
+		// Höchstens kurz warten, rpcd bedient währenddessen niemanden sonst
+		while (!reply && length(buf) < 1048576 && length(socket.poll(1500, s)) && s.recv) {
+			let data = s.recv(65536);
+			if (!length(data))
+				break;
+			buf += data;
+			try { reply = json(buf); } catch (e) {}
+		}
+	}
+	s?.close();
+	return reply?.response;
+}
+
+function meshname(address) {
+	let out = '', bits = 0, val = 0;
+	for (let b in iptoarr(address) ?? []) {
+		val = (val << 8) | b;
+		bits += 8;
+		while (bits >= 5) {
+			bits -= 5;
+			out += substr(B32, (val >> bits) & 31, 1);
+			val &= (1 << bits) - 1;
+		}
+	}
+	return out + substr(B32, (val << (5 - bits)) & 31, 1) + '.meshname';
+}
+
+// Zustand eines Mesh-Radios und Signal je Nachbar (MAC -> dBm)
+function radio(band, uci) {
+	let dev = `mesh${band}`, info = run(`iw dev ${dev} info`), signal = {}, mac = null;
+	let conf = uci.get_all('wireless', uci.get('wireless', dev, 'device') ?? '') ?? {};
+	let r = {
+		band, signal,
+		mesh_id: uci.get('wireless', dev, 'mesh_id'),
+		ssid: uci.get('wireless', `ap${band}`, 'ssid'),
+		channel: +conf.channel || null,
+		width: +(match(conf.htmode ?? '', /[0-9]+$/)?.[0] ?? 20),
+		active: +(match(info, /channel ([0-9]+) /)?.[1] ?? 0) || null,
+		radar: false
+	};
+	for (let line in split(run(`iw dev ${dev} station dump`), '\n')) {
+		let m = match(line, /^Station ([0-9a-f:]{17})/);
+		if (m)
+			mac = m[1];
+		else if (mac && (m = match(line, /^\s+signal:\s+(-?[0-9]+)/)))
+			signal[mac] = +m[1];
+	}
+	// Ein Radartreffer sperrt den ganzen Block, nicht nur den Hauptkanal
+	let phy = match(info, /wiphy ([0-9]+)/)?.[1];
+	if (band == '5g' && phy != null && r.channel) {
+		let n = max(1, r.width / 20), first = 36 + int((r.channel - 36) / 4 / n) * n * 4, ch = 0;
+		for (let line in split(run(`iw phy#${phy} channels`), '\n')) {
+			let m = match(line, /MHz \[([0-9]+)\]/);
+			if (m)
+				ch = +m[1];
+			else if (ch >= first && ch < first + n * 4 && match(line, /DFS state: unavailable/))
+				r.radar = true;
+		}
+	}
+	return r;
+}
+
+// fe80::… mit eingebetteter MAC -> MAC
+function mac_of(ll) {
+	let a = iptoarr(ll);
+	if (length(a) != 16 || a[11] != 0xff || a[12] != 0xfe)
+		return null;
+	return sprintf('%02x:%02x:%02x:%02x:%02x:%02x', a[8] ^ 2, a[9], a[10], a[13], a[14], a[15]);
+}
+
+function status() {
+	let uci = cursor(), self = ask_ygg('getself'), radios = {}, boxes = {}, peers = [], mem = {}, gate = null;
+	for (let band in [ '5g', '2g' ])
+		radios[band] = radio(band, uci);
+	for (let p in ask_ygg('getpeers')?.peers ?? []) {
+		let m = match(p.remote ?? '', /\[(fe80:[0-9a-f:]+)%(25)?mesh(5g|2g)\]/);
+		if (!m) {
+			push(peers, { remote: replace(p.remote ?? '', /\?.*$/, ''), up: !!p.up, latency: p.latency });
+			continue;
+		}
+		if (!p.up || !p.address)
+			continue;
+		// Je Band gibt es oft zwei Verbindungen, eine von jeder Seite aufgebaut
+		let links = (boxes[p.address] ??= {}), l = links[m[3]];
+		if (!l || p.latency < l.latency)
+			links[m[3]] = { latency: p.latency, priority: p.priority ?? 0, signal: radios[m[3]].signal[mac_of(m[1])] };
+	}
+	for (let band in radios)
+		delete radios[band].signal;
+	for (let line in split(fs.readfile('/proc/meminfo') ?? '', '\n')) {
+		let m = match(line, /^(MemTotal|MemAvailable):\s+([0-9]+)/);
+		if (m)
+			mem[m[1]] = +m[2] * 1024;
+	}
+	try { gate = json(fs.readfile('/tmp/yggbox/status')); } catch (e) {}
+	// Ohne laufenden Dienst bliebe die alte Datei liegen
+	if (gate && time() - (fs.stat('/tmp/yggbox/status')?.mtime ?? 0) > 60)
+		gate = null;
+	return {
+		hostname: uci.get_first('system', 'system', 'hostname'),
+		version: match(fs.readfile('/etc/openwrt_release') ?? '', /DISTRIB_RELEASE='([^']*)'/)?.[1],
+		uptime: int(clock(true)[0]),
+		memory: { total: mem.MemTotal, available: mem.MemAvailable },
+		address: self?.address, subnet: self?.subnet,
+		meshname: self?.address ? meshname(self.address) : null,
+		public_peers: uci.get('network', 'ygg', 'public_peers') != '0',
+		boxes: map(sort(keys(boxes)), (a) => ({ address: a, links: boxes[a] })),
+		peers, radios, tor: gate
+	};
+}
+
+return { yggbox: { status: { call: status } } };
