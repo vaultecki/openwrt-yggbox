@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Leitet DNS und TCP aus dem LAN um. Was hier nicht umgeleitet wird, weist die
+# normale Firewall ab. fd79:6762:746f::/48 sind Tors virtuelle Adressen.
+table ip6 yggbox_tor
+delete table ip6 yggbox_tor
+table ip6 yggbox_tor {
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname != "br-lan" return
+		ip6 daddr 200::/7 return
+		udp dport 53 dnat to [@ADMIN_ADDRESS@]:53
+		fib daddr type local return
+		ip6 daddr fd79:6762:746f::/48 tcp dport 1-65535 redirect to :9040
+		ip6 daddr { fc00::/7, fe80::/10, ff00::/8 } return
+		tcp dport 853 return
+		tcp dport 1-65535 redirect to :9040
+	}
+}

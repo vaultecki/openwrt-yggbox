@@ -4,16 +4,18 @@
 > openwrt. wrt1900ac. 802.11s, yggdrasil, radvd, tor. verbindungen für clients nach außen gehen nur
 > über ygg oder tor
 
-Status 25.12.2026: Der Generator baut Images für den Mesh-Test (Meilenstein 1). Netz und Firewall sind in
-virtuellen Boxen getestet, auf echter Hardware noch nichts. **Tor ist noch nicht eingebaut**, Clients kommen
-mit diesen Images nur ins Ygg-Netz.
+Status 25.12.2026: Der Generator baut Images mit Mesh, Yggdrasil, Tor und eigener Namensauflösung. Netz,
+Firewall, Resolver und Tor sind in virtuellen Boxen getestet, **auf echter Hardware noch nichts**. Eine Box ohne
+Internetanschluss kommt bisher nur ins Ygg-Netz, nicht zu Tor (Meilenstein 6).
 
 ## Bauen und testen
 
 ```
 ./build.sh                    # alle Geräte aus devices/
 ./build.sh glinet_gl-mt3000   # nur eines
-./build.sh test-x86 && tests/run.sh   # Netz und Firewall ohne Router prüfen
+./build.sh test-x86           # Testsystem für die beiden nächsten Zeilen
+tests/run.sh                  # Peering, Sperren, Funkausfall
+tests/tor.sh                  # Resolver und Tor, braucht Internet
 ```
 
 Eigene Einstellungen wie SSH-Schlüssel kommen in eine `local.toml`:
@@ -101,11 +103,11 @@ Grundsatz: Fällt Tor oder Yggdrasil aus, gibt es keine Verbindung statt einer d
 | LAN, DNS über TLS (Port 853) | beliebig | reject |
 | LAN, sonstiges UDP/ICMP | außerhalb | reject, damit Clients schnell auf TCP zurückfallen |
 | Yggdrasil | LAN | offen, Clients sind erreichbar |
-| Yggdrasil | Box | gesperrt außer ICMPv6, DNS für die eigenen Namen und Tor-Zugang für Nachbarboxen; keine Verwaltung |
+| Yggdrasil | Box | gesperrt außer ICMPv6 und DNS für die eigenen Namen, später Tor-Zugang für Nachbarboxen; keine Verwaltung |
 | Yggdrasil, LAN | über die Box ins WAN | gesperrt |
 | Mesh | Box | nur, was Yggdrasil zum Peering braucht |
 | LAN | Box | nur IPv6: DNS, NTP, ICMPv6; Verwaltung nur per Kabel |
-| Box selbst | WAN | nur DHCP, NTP, Tor, Ygg-Peers und DNS zu deren Auflösung |
+| Box selbst | WAN | braucht DHCP, NTP, Tor, Ygg-Peers und DNS zu deren Auflösung; wird nicht eigens beschränkt |
 
 Erreichbar heißt: aus dem ganzen Ygg-Netz, also auch weltweit, sobald eine Box öffentliche Peers hat.
 Es gibt kein schützendes NAT. Jedes Gerät braucht eine eigene Firewall, und das muss Nutzern klar gesagt
@@ -127,29 +129,20 @@ Clients bekommen die Box als DNS-Server. Den Weg der Verbindung bestimmt danach 
 IPv6-Adresse. Tor merkt sich den Namen dazu und übergibt ihn beim Verbinden dem Exit, der per IPv4 oder IPv6
 weitergeht. NAT64 und DNS64 sind nicht nötig.
 
-Ein kleiner eigener Resolver auf der Box entscheidet je Anfrage:
+Ein kleiner eigener Resolver ([yggbox-dns](files/usr/sbin/yggbox-dns), in `ucode`) entscheidet je Anfrage:
 
 1. `.meshname`: die zuständige Box fragen.
 2. `.onion`: an Tors `DNSPort`, der selbst eine virtuelle Adresse vergibt (`AutomapHostsOnResolve`).
 3. Alles andere: AAAA über Tors `DNSPort` abfragen. Liegt die Antwort in `200::/7`, geht sie unverändert an den
-   Client. Sonst holt der Resolver über Tors Kontrollport mit `MAPADDRESS ::=name` eine virtuelle Adresse.
-4. Anfragen nach A bekommen eine leere Antwort.
+   Client. Sonst holt der Resolver über Tors Kontrollverbindung mit `MAPADDRESS ::=name` eine virtuelle Adresse.
+4. Anfragen nach A bekommen eine leere Antwort, lokale Endungen wie `.lan` verlassen die Box nicht.
 
-Tors eigenes Automapping für alle Namen reicht nicht, weil es Ygg-Adressen verdecken würde. Schritt 2 und die
-Zuordnung aus Schritt 3 sind mit Tor 0.4.9.18 ausprobiert: `github.com`, das nur IPv4 hat, war über seine
-virtuelle IPv6-Adresse abrufbar.
+Tors eigenes Automapping für alle Namen reicht nicht, weil es Ygg-Adressen verdecken würde. Die Einstellungen
+stehen in [torrc](files/etc/tor/torrc), die Umleitung in [tor.nft](files/etc/yggbox/tor.nft).
 
-```
-TransPort [<LAN-Adresse>]:9040
-DNSPort 127.0.0.1:9053
-ControlPort 127.0.0.1:9051
-AutomapHostsOnResolve 1
-AutomapHostsSuffixes .onion
-VirtualAddrNetworkIPv6 [fd79:6762:746f::]/48
-```
-
-Nach einem Tor-Neustart sind die Zuordnungen weg, der Resolver darf Antworten deshalb nur kurz gültig machen.
-Außerdem braucht er eine Obergrenze, damit Clients den Speicher nicht mit Zufallsnamen füllen.
+Der Resolver hält höchstens 4096 Zuordnungen und verdrängt die am längsten unbenutzten. Nach einem Tor-Neustart
+sind alle weg, Antworten gelten deshalb nur 60 Sekunden. Tor arbeitet im RAM. Seine Einstiegsknoten werden
+höchstens einmal am Tag im Flash gesichert, damit sie Neustarts überstehen.
 
 **Namen zwischen Boxen:** Das [Meshname-Protokoll](https://github.com/zhoreeq/meshname/blob/master/protocol.md)
 kommt ohne Zentrale aus. `<box>` ist die Ygg-Adresse der Box in Base32, der Resolver rechnet daraus zurück,
@@ -158,10 +151,11 @@ sich nicht fälschen, ohne die Ygg-Adresse zu übernehmen. Lesbare Namen wie `.y
 [ALFIS](https://github.com/Revertron/Alfis) über eine Blockchain, später als Option. Beides gibt es nicht als
 OpenWrt-Paket, Meshname übernimmt der eigene Resolver mit.
 
+Für `laptop.<box>.meshname` fragt die Zielbox per mDNS in ihrem LAN nach `laptop.local`. Geräte müssen sich also
+nirgends anmelden, aber mDNS (Avahi, Bonjour) sprechen. Weitergegeben werden nur Adressen aus dem Netz der Box.
+
 **Stolpersteine:**
 
-- OpenWrts `dnsmasq` blockiert `.onion` ab Werk (`rfc6761.conf`) und verwirft private Adressen als Antwort
-  (Rebind-Schutz). Es darf dem eigenen Resolver nicht im Weg stehen.
 - Zeigt ein öffentlicher Name auf eine Ygg-Adresse, sieht das Ziel die Ygg-Adresse des Clients. Eine Webseite
   kann so einen Besuch über Tor mit dieser Adresse verknüpfen.
 - Firefox blockiert `.onion` selbst, bis `network.dns.blockDotOnion` auf `false` steht. Auch andere
@@ -226,7 +220,7 @@ devices/             ein Profil je Gerät: Target, Profilname, Radios, Zusatzpak
 files/               Dateien fürs Image: Firewall, Ersteinrichtung
 render.py            prüft die Einstellungen und füllt files/
 build.sh             ImageBuilder laden, prüfen, Templates füllen, bauen
-tests/run.sh         zwei virtuelle Boxen: Peering, Sperren, Funkausfall
+tests/               zwei virtuelle Boxen: run.sh fürs Netz, tor.sh für Resolver und Tor
 ```
 
 - Ein Image je Gerätetyp, gleich für alle Betreiber. Der Ygg-Schlüssel entsteht beim ersten Start, liegt also nie im Image.
@@ -270,6 +264,9 @@ Sperren. Bis zur eigenen Seite (Meilenstein 7) gibt es nur sie.
 ## Offene Fragen
 
 - Lesbare Namen über ALFIS von Anfang an oder später? Vorschlag: später, erst RAM-Bedarf messen.
+- Zeit: Die Box ist schon Zeitserver für ihr LAN, kündigt sich aber nicht an. Später per DHCPv6 ankündigen und
+  UDP 123 zur Box umleiten. Boxen ohne Internetanschluss brauchen selbst eine Quelle im Netz, denn Tor braucht
+  eine richtige Uhr. Vielleicht per mDNS/Avahi zu finden.
 
 ## Lizenz
 

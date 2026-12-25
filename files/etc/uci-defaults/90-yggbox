@@ -58,11 +58,13 @@ set system.@system[0].hostname='$HOSTNAME-$(echo "$pub" | cut -c1-6)'
 set system.ntp.enable_server='1'
 EOF
 
-# Die Box selbst fragt den DNS des WAN. Clients dürfen das nicht, ihre Anfragen
-# würden sonst am Tor-Zwang vorbeilaufen.
+# DNS für Clients macht yggbox-dns. Die Box selbst fragt den DNS des WAN, denn
+# sie muss Ygg-Peers und Zeitserver finden, bevor Tor läuft.
 uci -q batch <<EOF
-set dhcp.@dnsmasq[0].noresolv='1'
+set dhcp.@dnsmasq[0].port='0'
 set dhcp.@dnsmasq[0].localuse='0'
+delete dhcp.lan.dns
+add_list dhcp.lan.dns='$ADMIN_ADDRESS'
 EOF
 
 i=0

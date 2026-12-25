@@ -1,0 +1,440 @@
+#!/usr/bin/ucode
+// SPDX-FileCopyrightText: 2026 ecki
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// DNS der yggbox. Clients haben nur IPv6, deshalb gibt es nur AAAA-Antworten:
+//   name.<box>.meshname  Box fragen, deren Ygg-Adresse in <box> steckt
+//   *.onion              Tor vergibt eine virtuelle Adresse
+//   alles andere         Ygg-Adresse unverändert, sonst virtuelle Adresse von Tor
+// Nichts davon verlässt die Box am Tor-Netz oder Yggdrasil vorbei.
+'use strict';
+
+import * as fs from 'fs';
+import * as socket from 'socket';
+import * as uloop from 'uloop';
+import * as ubus from 'ubus';
+
+const LISTEN = ARGV[0];                     // Adresse der Box im LAN
+const LAN = ARGV[1] ?? 'br-lan';
+const MAX_NAMES = +(ARGV[2] ?? 4096);       // Obergrenze für Zuordnungen in Tor
+const TOR_DNS = { family: socket.AF_INET, address: '127.0.0.1', port: 9053 };
+const TOR_CONTROL = '/var/lib/tor/control';
+const MDNS_PORT = 5354;                     // eigener Port, siehe Firewall-Regel LAN-mDNS
+const MAX_INFLIGHT = 200;
+const TTL = 60, RECHECK = 600;
+const AAAA = 28;
+const NOERROR = 0, SERVFAIL = 2, NXDOMAIN = 3, REFUSED = 5;
+const UDP6 = [ socket.AF_INET6, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC ];
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+
+// Endungen, die nie ins öffentliche DNS gehören. arpa enthält ipv4only.arpa: Eine
+// Antwort darauf würde Clients ein NAT64 vortäuschen. use-application-dns.net
+// bittet Firefox, sein eigenes DNS über HTTPS nicht einzuschalten.
+const BLOCKED = { local: 1, localhost: 1, arpa: 1, test: 1, invalid: 1, lan: 1, internal: 1 };
+
+let own = null;         // eigene Ygg-Adresse als 16 Bytes
+let inflight = 0;
+let waiting = {};       // name -> wartende Rückrufe
+let names = {};         // name -> { addr, checked }, älteste Benutzung zuerst
+let keep = {};          // Referenzen auf Sockets, damit sie nicht aufgeräumt werden
+
+function log(msg) { warn(`${msg}\n`); }
+function u16(s, i) { return ord(s, i) * 256 + ord(s, i + 1); }
+function p16(n) { return chr((n >> 8) & 255, n & 255); }
+const urandom = fs.open('/dev/urandom', 'r');
+function random16() { return u16(urandom.read(2), 0); }
+function is_ygg(a) { return (a[0] & 0xfe) == 2; }
+function pack(a) { return join('', map(a, (b) => chr(b))); }
+function unpack(s, i) { let a = []; for (let n = 0; n < 16; n++) push(a, ord(s, i + n)); return a; }
+
+// Nur Kleinbuchstaben, Ziffern, "-", "_" und Punkte zwischen nichtleeren Teilen.
+// Kein regulärer Ausdruck: ^ und $ gelten in ucode je Zeile, ein Zeilenumbruch käme
+// durch und könnte Befehle in Tors Kontrollverbindung schmuggeln.
+function valid_name(name) {
+	if (!length(name) || length(name) > 253)
+		return false;
+	for (let label in split(name, '.')) {
+		if (!length(label))
+			return false;
+		for (let i = 0; i < length(label); i++)
+			if (index('abcdefghijklmnopqrstuvwxyz0123456789-_', substr(label, i, 1)) < 0)
+				return false;
+	}
+	return true;
+}
+
+function b32decode(s) {
+	if (length(s) != 26)
+		return null;
+	let out = [], bits = 0, val = 0;
+	for (let i = 0; i < 26; i++) {
+		let v = index(B32, substr(s, i, 1));
+		if (v < 0)
+			return null;
+		val = (val << 5) | v;
+		bits += 5;
+		if (bits >= 8) {
+			bits -= 8;
+			push(out, (val >> bits) & 255);
+			val &= (1 << bits) - 1;
+		}
+	}
+	return out;
+}
+
+function b32encode(a) {
+	let out = '', bits = 0, val = 0;
+	for (let b in a) {
+		val = (val << 8) | b;
+		bits += 8;
+		while (bits >= 5) {
+			bits -= 5;
+			out += substr(B32, (val >> bits) & 31, 1);
+			val &= (1 << bits) - 1;
+		}
+	}
+	return out + substr(B32, (val << (5 - bits)) & 31, 1);
+}
+
+// --- DNS-Pakete ---------------------------------------------------------------
+
+// Liefert [ name, Position danach ] oder null
+function read_name(msg, pos) {
+	let labels = [], end = null, jumps = 0;
+	while (true) {
+		if (pos >= length(msg))
+			return null;
+		let n = ord(msg, pos);
+		if (n == 0)
+			return [ lc(join('.', labels)), end ?? pos + 1 ];
+		if (n >= 192) {
+			if (++jumps > 20 || pos + 1 >= length(msg))
+				return null;
+			end ??= pos + 2;
+			pos = u16(msg, pos) & 0x3fff;
+			continue;
+		}
+		if (n > 63 || pos + n >= length(msg))
+			return null;
+		push(labels, substr(msg, pos + 1, n));
+		pos += n + 1;
+	}
+}
+
+function parse_query(msg) {
+	if (length(msg) < 17 || (ord(msg, 2) & 0xf8) != 0 || u16(msg, 4) != 1)
+		return null;
+	let q = read_name(msg, 12);
+	if (!q || q[1] + 4 > length(msg))
+		return null;
+	return { id: substr(msg, 0, 2), rd: ord(msg, 2) & 1, name: q[0], type: u16(msg, q[1]),
+	         question: substr(msg, 12, q[1] + 4 - 12) };
+}
+
+function build_query(id, name, type, flags) {
+	let q = '';
+	for (let l in split(name, '.'))
+		q += chr(length(l)) + l;
+	return p16(id) + p16(flags) + p16(1) + p16(0) + p16(0) + p16(0) + q + chr(0) + p16(type) + p16(1);
+}
+
+function build_reply(q, rcode, addrs, authoritative) {
+	let flags = 0x8000 | (authoritative ? 0x0400 : 0x0080) | (q.rd << 8) | rcode;
+	let out = q.id + p16(flags) + p16(1) + p16(length(addrs)) + p16(0) + p16(0) + q.question;
+	for (let a in addrs)
+		out += p16(0xc00c) + p16(AAAA) + p16(1) + p16(0) + p16(TTL) + p16(16) + pack(a);
+	return out;
+}
+
+// Liefert { id, rcode, addrs }: AAAA-Einträge, auf Wunsch nur zu einem Namen
+function parse_reply(msg, only) {
+	if (length(msg) < 12 || !(ord(msg, 2) & 0x80))
+		return null;
+	let pos = 12, addrs = [];
+	for (let i = u16(msg, 4); i > 0; i--) {
+		let n = read_name(msg, pos);
+		if (!n)
+			return null;
+		pos = n[1] + 4;
+	}
+	for (let i = u16(msg, 6) + u16(msg, 8) + u16(msg, 10); i > 0; i--) {
+		let n = read_name(msg, pos);
+		if (!n || n[1] + 10 > length(msg))
+			return null;
+		let type = u16(msg, n[1]), len = u16(msg, n[1] + 8);
+		pos = n[1] + 10;
+		if (pos + len > length(msg))
+			return null;
+		if (type == AAAA && len == 16 && (!only || n[0] == only) && length(addrs) < 16)
+			push(addrs, unpack(msg, pos));
+		pos += len;
+	}
+	return { id: u16(msg, 0), rcode: ord(msg, 3) & 15, addrs };
+}
+
+// Eine Anfrage an einen DNS-Server. cb(antwort) oder cb(null) bei Zeitüberschreitung
+function ask(server, name, timeout, cb) {
+	let s = socket.create(server.family, UDP6[1]);
+	let id = random16(), msg = build_query(id, name, AAAA, 0x0100);
+	let key = `ask${id}.${random16()}`, job = { s }, tries = 1;
+	function done(r) {
+		if (!keep[key])
+			return;
+		delete keep[key];
+		job.h?.delete();
+		job.t?.cancel();
+		s.close();
+		cb(r);
+	}
+	if (!s || !s.connect(server) || !s.send(msg)) {
+		s?.close();
+		return cb(null);
+	}
+	keep[key] = job;
+	job.h = uloop.handle(s, () => {
+		let data = s.recv(2048);
+		let r = data ? parse_reply(data) : null;
+		if (r?.id == id)
+			done(r);
+		else if (data == null)
+			done(null);
+	}, uloop.ULOOP_READ);
+	job.t = uloop.timer(timeout / 2, () => {
+		if (tries++ < 2 && s.send(msg))
+			job.t.set(timeout / 2);
+		else
+			done(null);
+	});
+}
+
+// --- Tor ------------------------------------------------------------------------
+
+let control = { sock: null, queue: [], buf: '' };
+
+function control_close() {
+	let q = control.queue;
+	control.h?.delete();
+	control.sock?.close();
+	control = { sock: null, queue: [], buf: '' };
+	names = {};         // Tor hat seine Zuordnungen mit dem Neustart vergessen
+	for (let cb in q)
+		cb(null);
+}
+
+function control_send(line, cb) {
+	if (!control.sock) {
+		let s = socket.create(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC);
+		if (!s?.connect({ family: socket.AF_UNIX, path: TOR_CONTROL })) {
+			s?.close();
+			return cb(null);
+		}
+		control.sock = s;
+		control.h = uloop.handle(s, () => {
+			let data = s.recv(4096);
+			if (!length(data))
+				return control_close();
+			control.buf += data;
+			let nl;
+			while ((nl = index(control.buf, '\r\n')) >= 0) {
+				let reply = substr(control.buf, 0, nl), next = shift(control.queue);
+				control.buf = substr(control.buf, nl + 2);
+				next?.(reply);
+			}
+		}, uloop.ULOOP_READ);
+		push(control.queue, (r) => { if (r != '250 OK') log(`Tor-Anmeldung: ${r}`); });
+		s.send('AUTHENTICATE\r\n');
+	}
+	push(control.queue, cb);
+	if (!control.sock.send(line + '\r\n'))
+		control_close();
+}
+
+// Virtuelle Adresse für einen Namen. Beim Verbinden setzt Tor den Namen wieder ein.
+function virtual(name, cb) {
+	let e = names[name];
+	if (e) {
+		e.checked = time();
+		return cb(NOERROR, [ e.addr ]);
+	}
+	control_send(`MAPADDRESS ::=${name}`, (r) => {
+		let m = match(r ?? '', /^250 \[?([0-9a-f:]+)\]?=/);
+		let addr = m ? iptoarr(m[1]) : null;
+		if (length(addr) != 16)
+			return cb(SERVFAIL, []);
+		if (length(names) >= MAX_NAMES) {
+			let old;
+			for (old in names)
+				break;
+			let ip = arrtoip(names[old].addr);
+			delete names[old];
+			control_send(`MAPADDRESS [${ip}]=[${ip}]`, () => {});
+		}
+		names[name] = { addr, checked: time() };
+		cb(NOERROR, [ addr ]);
+	});
+}
+
+function resolve_public(name, cb) {
+	let e = names[name];
+	if (e && time() - e.checked < RECHECK) {
+		delete names[name];     // ans Ende stellen: zuletzt benutzt
+		names[name] = e;
+		return cb(NOERROR, [ e.addr ]);
+	}
+	ask(TOR_DNS, name, 10000, (r) => {
+		if (!r || (r.rcode != NOERROR && r.rcode != NXDOMAIN))
+			return cb(SERVFAIL, []);
+		if (r.rcode == NXDOMAIN)
+			return cb(NXDOMAIN, []);
+		let ygg = filter(r.addrs, is_ygg);
+		if (length(ygg))
+			return cb(NOERROR, ygg);
+		virtual(name, cb);
+	});
+}
+
+// --- Namen im Ygg-Netz ------------------------------------------------------------
+
+let mdns = { sock: null, jobs: {} };
+
+function resolve_lan(host, cb) {
+	let name = `${host}.local`, id = random16();
+	if (!mdns.sock || mdns.jobs[id] || length(mdns.jobs) >= 50)
+		return cb(SERVFAIL, []);
+	let job = mdns.jobs[id] = { name };
+	job.done = (rcode, addrs) => {
+		if (!mdns.jobs[id])
+			return;
+		delete mdns.jobs[id];
+		job.t.cancel();
+		cb(rcode, addrs);
+	};
+	job.t = uloop.timer(1500, () => job.done(NXDOMAIN, []));
+	mdns.sock.send(build_query(id, name, AAAA, 0), 0,
+		{ family: socket.AF_INET6, address: 'ff02::fb', port: 5353, interface: LAN });
+}
+
+function mdns_receive() {
+	let data = mdns.sock.recv(9000);
+	let job = length(data) > 12 ? mdns.jobs[u16(data, 0)] : null;
+	let r = job ? parse_reply(data, job.name) : null;
+	// nur Adressen aus dem eigenen /64, sonst könnte ein Client beliebige Ziele melden
+	let prefix = [ 3, ...slice(own ?? [], 1, 8) ];
+	let addrs = filter(r?.addrs ?? [], (a) => own && join('.', slice(a, 0, 8)) == join('.', prefix));
+	if (length(addrs))
+		job.done(NOERROR, addrs);
+}
+
+function resolve_own(host, cb) {
+	if (host == '')
+		return cb(NOERROR, [ own ]);
+	if (!valid_name(host) || index(host, '.') >= 0)
+		return cb(NXDOMAIN, []);
+	resolve_lan(host, cb);
+}
+
+function resolve_meshname(name, cb) {
+	let labels = split(name, '.');
+	pop(labels);
+	let addr = b32decode(pop(labels) ?? '');
+	if (!addr || !is_ygg(addr))
+		return cb(NXDOMAIN, []);
+	if (own && arrtoip(addr) == arrtoip(own))
+		return resolve_own(join('.', labels), cb);
+	ask({ family: socket.AF_INET6, address: arrtoip(addr), port: 53 }, name, 6000, (r) => {
+		if (!r)
+			return cb(SERVFAIL, []);
+		cb(r.rcode, filter(r.addrs, is_ygg));
+	});
+}
+
+// --- Anfragen ---------------------------------------------------------------------
+
+function resolve(name, cb) {
+	if (!valid_name(name) || index(name, '.') < 0)
+		return cb(NXDOMAIN, []);
+	let tld = substr(name, rindex(name, '.') + 1);
+	if (BLOCKED[tld] || name == 'use-application-dns.net')
+		return cb(NXDOMAIN, []);
+	if (waiting[name])
+		return push(waiting[name], cb);
+	if (inflight >= MAX_INFLIGHT)
+		return cb(SERVFAIL, []);
+	waiting[name] = [ cb ];
+	inflight++;
+	let done = (rcode, addrs) => {
+		let cbs = waiting[name] ?? [];
+		delete waiting[name];
+		inflight--;
+		for (let f in cbs)
+			f(rcode, addrs);
+	};
+	if (tld == 'meshname')
+		resolve_meshname(name, done);
+	else if (tld == 'onion')
+		ask(TOR_DNS, name, 5000, (r) => done(r ? r.rcode : SERVFAIL, r ? r.addrs : []));
+	else
+		resolve_public(name, done);
+}
+
+function serve(sock, handler) {
+	return uloop.handle(sock, () => {
+		let from = {}, msg = sock.recv(1500, 0, from);
+		let q = msg ? parse_query(msg) : null;
+		if (q)
+			handler(q, (rcode, addrs, auth) => sock.send(build_reply(q, rcode, addrs, auth), 0, from));
+	}, uloop.ULOOP_READ);
+}
+
+function lan_query(q, reply) {
+	// Kein IPv4, kein HTTPS-Eintrag: leere Antwort, der Client nimmt AAAA
+	if (q.type != AAAA)
+		return reply(NOERROR, []);
+	resolve(q.name, reply);
+}
+
+// Aus dem Ygg-Netz beantwortet die Box nur Fragen nach ihren eigenen Namen
+function ygg_query(q, reply) {
+	let zone = `${b32encode(own)}.meshname`;
+	if (q.name != zone && substr(q.name, -length(zone) - 1) != `.${zone}`)
+		return reply(REFUSED, []);
+	if (q.type != AAAA)
+		return reply(NOERROR, [], true);
+	resolve_own(substr(q.name, 0, max(0, length(q.name) - length(zone) - 1)),
+		(rcode, addrs) => reply(rcode, addrs, true));
+}
+
+function open_socket(address, port) {
+	let s = socket.create(...UDP6);
+	if (s?.bind({ family: socket.AF_INET6, address, port }))
+		return s;
+	s?.close();
+	return null;
+}
+
+// Adressen tauchen erst nach und nach auf, deshalb regelmäßig nachsehen
+let setup;
+setup = uloop.timer(1, () => {
+	let s;
+	if (!keep.lan && (s = open_socket(LISTEN, 53)))
+		keep.lan = [ s, serve(s, lan_query) ];
+	if (!mdns.sock && (s = open_socket('::', MDNS_PORT))) {
+		mdns.sock = s;
+		keep.mdns = uloop.handle(s, mdns_receive, uloop.ULOOP_READ);
+	}
+	if (!own) {
+		let st = ubus.connect()?.call('network.interface.ygg', 'status');
+		let addr = iptoarr(st?.['ipv6-address']?.[0]?.address ?? '');
+		if (length(addr) == 16 && is_ygg(addr))
+			own = addr;
+	}
+	if (own && !keep.ygg && (s = open_socket(arrtoip(own), 53))) {
+		keep.ygg = [ s, serve(s, ygg_query) ];
+		log(`eigene Namen: *.${b32encode(own)}.meshname`);
+	}
+	if (!keep.lan || !keep.ygg || !mdns.sock)
+		setup.set(2000);
+});
+
+uloop.init();
+uloop.run();

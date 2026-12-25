@@ -14,6 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 PACKAGES = [
     "-wpad-basic-mbedtls", "wpad-mesh-mbedtls",
     "yggdrasil", "luci-proto-yggdrasil", "luci",
+    "tor", "ucode-mod-socket", "ucode-mod-uloop", "ucode-mod-ubus",
     "kmod-nft-bridge", "iw", "iperf3", "tcpdump-mini",
 ]
 
@@ -84,6 +85,9 @@ def main():
     }
     (overlay / "etc/yggbox/build.conf").write_text(
         "".join(f"{k}={shlex.quote(str(v))}\n" for k, v in env.items()))
+
+    nft = overlay / "etc/yggbox/tor.nft"
+    nft.write_text(nft.read_text().replace("@ADMIN_ADDRESS@", cfg["admin"]["address"]))
 
     if cfg["admin"]["ssh_keys"]:
         keys = overlay / "etc/dropbear/authorized_keys"

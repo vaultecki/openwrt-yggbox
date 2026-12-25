@@ -1,0 +1,13 @@
+# yggbox: nur Client, für die Umleitung aus dem LAN und den eigenen Resolver
+User tor
+Log notice syslog
+DataDirectory /var/lib/tor
+ClientOnly 1
+ClientUseIPv6 1
+SocksPort 0
+TransPort [::]:9040
+DNSPort 127.0.0.1:9053
+ControlSocket /var/lib/tor/control
+AutomapHostsOnResolve 1
+AutomapHostsSuffixes .onion
+VirtualAddrNetworkIPv6 [fd79:6762:746f::]/48

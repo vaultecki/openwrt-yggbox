@@ -69,7 +69,35 @@ config rule
 	option name 'LAN-DNS'
 	option src 'lan'
 	option family 'ipv6'
-	option proto 'tcp udp'
+	option proto 'udp'
+	option dest_port '53'
+	option target 'ACCEPT'
+
+# Von /etc/yggbox/tor.nft umgeleitete Verbindungen
+config rule
+	option name 'LAN-Tor'
+	option src 'lan'
+	option family 'ipv6'
+	option proto 'tcp'
+	option dest_port '9040'
+	option target 'ACCEPT'
+
+# Antworten von Clients auf mDNS-Fragen von yggbox-dns
+config rule
+	option name 'LAN-mDNS'
+	option src 'lan'
+	option family 'ipv6'
+	option proto 'udp'
+	option src_port '5353'
+	option dest_port '5354'
+	option target 'ACCEPT'
+
+# Andere Boxen fragen hier nach Namen aus diesem LAN
+config rule
+	option name 'Ygg-Meshname'
+	option src 'ygg'
+	option family 'ipv6'
+	option proto 'udp'
 	option dest_port '53'
 	option target 'ACCEPT'
 
@@ -135,4 +163,9 @@ config rule
 config include
 	option type 'nftables'
 	option path '/etc/yggbox/bridge.nft'
+	option position 'ruleset-post'
+
+config include
+	option type 'nftables'
+	option path '/etc/yggbox/tor.nft'
 	option position 'ruleset-post'

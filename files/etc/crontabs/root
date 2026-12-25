@@ -1,0 +1,1 @@
+*/10 * * * * /etc/init.d/yggbox-tor-state save
