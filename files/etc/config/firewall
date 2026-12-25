@@ -1,2 +1,2 @@
-# Wird beim ersten Start aus /etc/yggbox/firewall gefüllt. Eigene Regeln hier oder in
-# LuCI ergänzen. Abschnitte mit ygb_ gehören yggbox und werden bei Updates ersetzt.
+# Filled from /etc/yggbox/firewall on first boot. Add your own rules here or in LuCI.
+# Sections named ygb_* belong to yggbox and are replaced by updates.

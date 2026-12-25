@@ -1,0 +1,330 @@
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# German texts of the yggbox page. render.py turns every po/<language>.po into the format
+# LuCI reads. Each entry is one msgid line and one msgstr line, without plural forms.
+msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "yggbox: status and settings"
+msgstr "yggbox: Status und Einstellungen"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "5 GHz"
+msgstr "5 GHz"
+
+msgid "2.4 GHz"
+msgstr "2,4 GHz"
+
+msgid "The yggbox-gate service does not respond"
+msgstr "Der Dienst yggbox-gate antwortet nicht"
+
+msgid "Starting"
+msgstr "Startet"
+
+msgid "No way to the internet: no uplink here and no box with a gateway found"
+msgstr "Kein Weg ins Internet: kein eigener Anschluss und keine Box mit Zugang gefunden"
+
+msgid "Connected"
+msgstr "Verbunden"
+
+msgid "Connecting"
+msgstr "Verbindet sich"
+
+msgid "own internet connection"
+msgstr "eigener Internetanschluss"
+
+msgid "via box %s"
+msgstr "über Box %s"
+
+msgid "1 hop"
+msgstr "1 Sprung"
+
+msgid "%d hops"
+msgstr "%d Sprünge"
+
+msgid "Radar detected, channel blocked for 30 minutes"
+msgstr "Radar erkannt, Kanal für 30 Minuten gesperrt"
+
+msgid "Radio off or waiting for the radar check"
+msgstr "Funk aus oder wartet auf Radarprüfung"
+
+msgid "Radio off"
+msgstr "Funk aus"
+
+msgid "transmits on channel %d instead of %d, where other boxes cannot find it"
+msgstr "sendet auf Kanal %d statt %d, andere Boxen finden sie dort nicht"
+
+msgid "running"
+msgstr "in Betrieb"
+
+msgid "(active)"
+msgstr "(aktiv)"
+
+msgid "Install version %s?"
+msgstr "Version %s installieren?"
+
+msgid "The box downloads the image over Tor, which can take several minutes. It then restarts and is unreachable for a few minutes. Settings and address are kept. Do not unplug it."
+msgstr "Die Box lädt das Image über Tor, das kann einige Minuten dauern. Danach startet sie neu und ist mehrere Minuten weg. Einstellungen und Adresse bleiben erhalten. Nicht vom Strom trennen."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Install"
+msgstr "Installieren"
+
+msgid "Check now"
+msgstr "Jetzt suchen"
+
+msgid "Install version %s"
+msgstr "Version %s installieren"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Updates"
+msgstr "Updates"
+
+msgid "not checked since the last start"
+msgstr "seit dem Start noch nicht gesucht"
+
+msgid "Ygg address"
+msgstr "Ygg-Adresse"
+
+msgid "Yggdrasil is not running"
+msgstr "Yggdrasil läuft nicht"
+
+msgid "Network for clients"
+msgstr "Netz für Clients"
+
+msgid "Names of devices here"
+msgstr "Namen der Geräte hier"
+
+msgid "<device>"
+msgstr "<gerät>"
+
+msgid "Public Ygg peers"
+msgstr "Öffentliche Ygg-Peers"
+
+msgid "%d of %d connected"
+msgstr "%d von %d verbunden"
+
+msgid "switched off"
+msgstr "abgeschaltet"
+
+msgid "State"
+msgstr "Zustand"
+
+msgid "Path"
+msgstr "Weg"
+
+msgid "Gateway for other boxes"
+msgstr "Zugang für andere Boxen"
+
+msgid "offered, %d connections"
+msgstr "wird angeboten, %d Verbindungen"
+
+msgid "not offered"
+msgstr "wird nicht angeboten"
+
+msgid "Network"
+msgstr "Netz"
+
+msgid "Neighbouring boxes in the mesh"
+msgstr "Nachbarboxen im Mesh"
+
+msgid "Box"
+msgstr "Box"
+
+msgid "No box within radio range"
+msgstr "Keine Box in Funkreichweite"
+
+msgid "Known Tor gateways"
+msgstr "Bekannte Tor-Zugänge"
+
+msgid "Distance"
+msgstr "Entfernung"
+
+msgid "Last report"
+msgstr "Zuletzt gemeldet"
+
+msgid "%d s ago"
+msgstr "vor %d s"
+
+msgid "in use"
+msgstr "wird benutzt"
+
+msgid "blocked after a failure"
+msgstr "nach Ausfall gesperrt"
+
+msgid "ready"
+msgstr "bereit"
+
+msgid "No other box offers a gateway"
+msgstr "Keine andere Box bietet einen Zugang an"
+
+msgid "Radio"
+msgstr "Funk"
+
+msgid "Band"
+msgstr "Band"
+
+msgid "Channel"
+msgstr "Kanal"
+
+msgid "Wi-Fi"
+msgstr "WLAN"
+
+msgid "Mesh ID"
+msgstr "Mesh-ID"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Uptime"
+msgstr "Laufzeit"
+
+msgid "Free memory"
+msgstr "Freier Speicher"
+
+msgid "%d of %d MB"
+msgstr "%d von %d MB"
+
+msgid "Password"
+msgstr "Passwort"
+
+msgid "SSH keys"
+msgstr "SSH-Schlüssel"
+
+msgid "Update and backup"
+msgstr "Update und Sicherung"
+
+msgid "Restart"
+msgstr "Neustart"
+
+msgid "Internet connection"
+msgstr "Internetanschluss"
+
+msgid "Guests never reach the internet directly through it, only over Tor."
+msgstr "Gäste kommen nie direkt darüber ins Internet, nur über Tor."
+
+msgid "Connection"
+msgstr "Verbindung"
+
+msgid "Automatic (DHCP), e.g. behind a router"
+msgstr "Automatisch (DHCP), z. B. hinter einem Router"
+
+msgid "PPPoE, directly at the modem"
+msgstr "PPPoE, direkt am Modem"
+
+msgid "Fixed address"
+msgstr "Feste Adresse"
+
+msgid "No connection"
+msgstr "Kein Anschluss"
+
+msgid "User name"
+msgstr "Benutzername"
+
+msgid "IPv4 address"
+msgstr "IPv4-Adresse"
+
+msgid "Netmask"
+msgstr "Netzmaske"
+
+msgid "Required unless the address contains a prefix such as /24"
+msgstr "Nötig, wenn die Adresse kein /24 oder Ähnliches enthält"
+
+msgid "Gateway"
+msgstr "Gateway"
+
+msgid "DNS servers"
+msgstr "DNS-Server"
+
+msgid "Name of the box"
+msgstr "Name der Box"
+
+msgid "Public peers"
+msgstr "Öffentliche Peers"
+
+msgid "Connect distant networks over the internet. When switched off, the box stays among its neighbours, unless one of them is connected. Switching interrupts Yggdrasil briefly."
+msgstr "Verbindet entfernte Netze über das Internet. Ausgeschaltet bleibt die Box mit ihren Nachbarn unter sich, sofern keine davon verbunden ist. Beim Umschalten ist Yggdrasil kurz weg."
+
+msgid "Tor and updates"
+msgstr "Tor und Updates"
+
+msgid "Share Tor access"
+msgstr "Tor-Zugang teilen"
+
+msgid "Boxes without internet reach Tor through this connection. It takes them to Tor relays only."
+msgstr "Boxen ohne Internet erreichen Tor über diesen Anschluss. Sie kommen damit nur zu Tor-Relays."
+
+msgid "Automatic updates"
+msgstr "Updates automatisch"
+
+msgid "Installs signed updates by itself at night, which restarts the box. When switched off, the box only checks for them, and you install them on the status page."
+msgstr "Installiert signierte Updates nachts von selbst, die Box startet dabei neu. Ausgeschaltet sucht sie nur danach, installiert wird auf der Statusseite."
+
+msgid "Transmit power"
+msgstr "Sendeleistung"
+
+msgid "Applies to mesh and Wi-Fi together. The box never exceeds the limit for your country."
+msgstr "Gilt für Mesh und WLAN zusammen. Mehr als im Land erlaubt lässt die Box nicht zu."
+
+msgid "highest allowed"
+msgstr "höchste erlaubte"
+
+msgid "More settings"
+msgstr "Weitere Einstellungen"
+
+msgid "This image has no update source"
+msgstr "Dieses Image hat keine Update-Quelle"
+
+msgid "Checking for updates"
+msgstr "Suche nach Updates"
+
+msgid "Update source not reachable"
+msgstr "Update-Quelle nicht erreichbar"
+
+msgid "The signature of the update list is invalid"
+msgstr "Signatur der Update-Liste ist ungültig"
+
+msgid "The update list is unusable"
+msgstr "Update-Liste ist unbrauchbar"
+
+msgid "No newer image available"
+msgstr "Kein neueres Image vorhanden"
+
+msgid "Version %s is not available for this device"
+msgstr "Version %s gibt es nicht für dieses Gerät"
+
+msgid "Version %s is available"
+msgstr "Version %s ist verfügbar"
+
+msgid "Not enough memory for the image"
+msgstr "Zu wenig Speicher für das Image"
+
+msgid "Downloading version %s"
+msgstr "Lade Version %s"
+
+msgid "The image could not be downloaded"
+msgstr "Das Image ließ sich nicht laden"
+
+msgid "The checksum of the image does not match"
+msgstr "Prüfsumme des Images stimmt nicht"
+
+msgid "The image does not fit this device"
+msgstr "Das Image passt nicht zu diesem Gerät"
+
+msgid "Installing version %s, the box will restart"
+msgstr "Installiere Version %s, die Box startet neu"
+
+msgid "The installation failed"
+msgstr "Installation fehlgeschlagen"

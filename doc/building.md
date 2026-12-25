@@ -40,7 +40,8 @@ the same across the whole network. Changing them cuts the box off from everyone 
 | `local.toml.example` | template for your own `local.toml` |
 | `devices/` | one profile per device: target, profile name, special cases |
 | `files/` | files for the image: firewall, first-boot setup, services, LuCI page |
-| `render.py` | checks the settings and fills in `files/` |
+| `po/` | translations of the LuCI page, one file per language |
+| `render.py` | checks the settings, fills in `files/` and converts the translations |
 | `build.sh` | fetches the ImageBuilder and builds |
 | `release.py` | builds and signs releases |
 | `tests/` | [test suites](testing.md) |
@@ -49,6 +50,13 @@ the same across the whole network. Changing them cuts the box off from everyone 
 On first boot, and again after every update,
 [90-yggbox](../files/etc/uci-defaults/90-yggbox) sets up the network and
 [91-yggbox-wlan](../files/etc/uci-defaults/91-yggbox-wlan) the Wi-Fi.
+
+## Translating the page
+
+The page is written in English. `po/<language>.po` holds the translations, one `msgid` and one `msgstr` line per text.
+For a new language, copy `po/de.po`, translate it and add `luci-i18n-base-<language>` to `PACKAGES` in `render.py`.
+`tests/luci.sh` reports missing and unused texts. Update messages come from
+[yggbox-update](../files/usr/sbin/yggbox-update) and are translated the same way.
 
 ## Adding a device
 

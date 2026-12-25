@@ -2,9 +2,9 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Uhr der Box und Zeitserver für LAN und Yggdrasil. Ersetzt OpenWrts sysntpd, weil
-# die Quellen im Betrieb wechseln: Mit eigenem Anschluss sind es die Server aus
-# /etc/config/system, sonst Boxen, die yggbox-gate gefunden hat.
+# Clock of the box and time server for LAN and Yggdrasil. Replaces OpenWrt's sysntpd,
+# because the sources change at runtime: with an own internet connection the servers from
+# /etc/config/system are used, otherwise boxes found by yggbox-gate.
 
 START=57
 USE_PROCD=1

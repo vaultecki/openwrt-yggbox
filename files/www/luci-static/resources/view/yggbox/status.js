@@ -7,13 +7,13 @@
 'require dom';
 'require ui';
 
-// Texte stehen immer in Listen: Einen bloßen String setzt LuCI als HTML ein,
-// und Teile der Daten stammen von fremden Boxen.
+// Text is always passed in arrays: LuCI inserts a bare string as HTML, and part
+// of the data comes from other people's boxes.
 
 const callStatus = rpc.declare({ object: 'yggbox', method: 'status' });
 const callCheck = rpc.declare({ object: 'yggbox', method: 'update_check' });
 const callInstall = rpc.declare({ object: 'yggbox', method: 'update_install' });
-const BANDS = { '5g': '5 GHz', '2g': '2,4 GHz' };
+const BANDS = { '5g': _('5 GHz'), '2g': _('2.4 GHz') };
 
 function table(head, rows, empty) {
 	return E('table', { 'class': 'table' }, [
@@ -35,33 +35,33 @@ function ms(latency) {
 
 function torState(t) {
 	if (!t)
-		return 'Der Dienst yggbox-gate antwortet nicht';
+		return _('The yggbox-gate service does not respond');
 	if (!t.current)
-		return t.wan ? 'Startet' : 'Kein Weg ins Internet: kein eigener Anschluss und keine Box mit Zugang gefunden';
-	return t.connected ? 'Verbunden' : 'Verbindet sich';
+		return t.wan ? _('Starting') : _('No way to the internet: no uplink here and no box with a gateway found');
+	return t.connected ? _('Connected') : _('Connecting');
 }
 
 function torPath(t) {
 	if (!t?.current)
 		return '–';
 	if (t.current == 'direct')
-		return 'eigener Internetanschluss';
+		return _('own internet connection');
 	const gate = t.gates.find(g => g.address == t.current);
-	return 'über Box %s'.format(t.current) + (gate ? ', %s entfernt'.format(hops(gate.hops)) : '');
+	return _('via box %s').format(t.current) + (gate ? ', ' + hops(gate.hops) : '');
 }
 
 function hops(n) {
-	return n == 1 ? '1 Sprung' : '%d Sprünge'.format(n);
+	return n == 1 ? _('1 hop') : _('%d hops').format(n);
 }
 
 function radioState(r) {
 	if (r.radar)
-		return 'Radar erkannt, Kanal für 30 Minuten gesperrt';
+		return _('Radar detected, channel blocked for 30 minutes');
 	if (!r.active)
-		return r.band == '5g' ? 'Funk aus oder wartet auf Radarprüfung' : 'Funk aus';
+		return r.band == '5g' ? _('Radio off or waiting for the radar check') : _('Radio off');
 	if (r.active != r.channel)
-		return 'sendet auf Kanal %d statt %d, andere Boxen finden sie dort nicht'.format(r.active, r.channel);
-	return 'in Betrieb';
+		return _('transmits on channel %d instead of %d, where other boxes cannot find it').format(r.active, r.channel);
+	return _('running');
 }
 
 function link(box, band) {
@@ -70,29 +70,30 @@ function link(box, band) {
 		return '–';
 	const other = box.links[band == '5g' ? '2g' : '5g'];
 	const text = (l.signal != null ? '%d dBm, '.format(l.signal) : '') + ms(l.latency);
-	return !other || l.priority < other.priority ? [ E('strong', {}, [ text + ' (aktiv)' ]) ] : text;
+	return !other || l.priority < other.priority ? [ E('strong', {}, [ text + ' ' + _('(active)') ]) ] : text;
 }
 
 function install(version) {
-	ui.showModal('Version %s installieren?'.format(version), [
-		E('p', {}, [ 'Die Box lädt das Image über Tor, das kann einige Minuten dauern. Danach startet sie neu und ist ' +
-			'mehrere Minuten weg. Einstellungen und Adresse bleiben erhalten. Nicht vom Strom trennen.' ]),
+	ui.showModal(_('Install version %s?').format(version), [
+		E('p', {}, [ _('The box downloads the image over Tor, which can take several minutes. It then restarts and is unreachable for a few minutes. Settings and address are kept. Do not unplug it.') ]),
 		E('div', { 'class': 'right' }, [
-			E('button', { 'class': 'btn', 'click': ui.hideModal }, [ 'Abbrechen' ]), ' ',
-			E('button', { 'class': 'btn cbi-button-positive', 'click': () => callInstall().then(ui.hideModal) }, [ 'Installieren' ])
+			E('button', { 'class': 'btn', 'click': ui.hideModal }, [ _('Cancel') ]), ' ',
+			E('button', { 'class': 'btn cbi-button-positive', 'click': () => callInstall().then(ui.hideModal) }, [ _('Install') ])
 		])
 	]);
 }
 
 function updates(s) {
 	const u = s.update, busy = [ 'checking', 'loading', 'installing' ].includes(u?.state);
-	const buttons = [ E('button', { 'class': 'btn cbi-button', 'disabled': busy || null, 'click': () => callCheck() }, [ 'Jetzt suchen' ]) ];
+	const buttons = [ E('button', { 'class': 'btn cbi-button', 'disabled': busy || null, 'click': () => callCheck() }, [ _('Check now') ]) ];
 	if (u?.available && !busy)
 		buttons.push(' ', E('button', { 'class': 'btn cbi-button-positive', 'click': () => install(u.available) },
-			[ 'Version %s installieren'.format(u.available) ]));
+			[ _('Install version %s').format(u.available) ]));
+	// The message is one of the fixed texts in yggbox-update, %s stands for the version
 	return [
-		[ 'Version', s.yggbox ?? '–' ],
-		[ 'Updates', u ? '%s (%s)'.format(u.message, new Date(u.time * 1000).toLocaleString()) : 'seit dem Start noch nicht gesucht' ],
+		[ _('Version'), s.yggbox ?? '–' ],
+		[ _('Updates'), u ? '%s (%s)'.format(_(u.message).format(u.version), new Date(u.time * 1000).toLocaleString())
+			: _('not checked since the last start') ],
 		[ '', L.hasViewPermission() ? buttons : '' ]
 	];
 }
@@ -100,33 +101,33 @@ function updates(s) {
 function render(s) {
 	const t = s.tor, up = s.peers.filter(p => p.up).length;
 	const net = [
-		[ 'Ygg-Adresse', s.address ?? 'Yggdrasil läuft nicht' ],
-		[ 'Netz für Clients', s.subnet ?? '–' ],
-		[ 'Namen der Geräte hier', s.meshname ? '<gerät>.' + s.meshname : '–' ],
-		[ 'Öffentliche Ygg-Peers', s.public_peers ? '%d von %d verbunden'.format(up, s.peers.length) : 'abgeschaltet' ]
+		[ _('Ygg address'), s.address ?? _('Yggdrasil is not running') ],
+		[ _('Network for clients'), s.subnet ?? '–' ],
+		[ _('Names of devices here'), s.meshname ? _('<device>') + '.' + s.meshname : '–' ],
+		[ _('Public Ygg peers'), s.public_peers ? _('%d of %d connected').format(up, s.peers.length) : _('switched off') ]
 	];
 	const tor = [
-		[ 'Zustand', torState(t) ],
-		[ 'Weg', torPath(t) ],
-		[ 'Zugang für andere Boxen', t?.serving ? 'wird angeboten, %d Verbindungen'.format(t.connections) : 'wird nicht angeboten' ]
+		[ _('State'), torState(t) ],
+		[ _('Path'), torPath(t) ],
+		[ _('Gateway for other boxes'), t?.serving ? _('offered, %d connections').format(t.connections) : _('not offered') ]
 	];
 	return [
-		section('Netz', table(null, net)),
+		section(_('Network'), table(null, net)),
 		section('Tor', table(null, tor)),
-		section('Nachbarboxen im Mesh', table([ 'Box', BANDS['5g'], BANDS['2g'] ],
-			s.boxes.map(b => [ b.address, link(b, '5g'), link(b, '2g') ]), 'Keine Box in Funkreichweite')),
-		section('Bekannte Tor-Zugänge', table([ 'Box', 'Entfernung', 'Zuletzt gemeldet', 'Zustand' ],
-			(t?.gates ?? []).map(g => [ g.address, hops(g.hops), 'vor %d s'.format(g.age),
-				g.address == t.current ? 'wird benutzt' : (g.bad ? 'nach Ausfall gesperrt' : 'bereit') ]),
-			'Keine andere Box bietet einen Zugang an')),
-		section('Funk', table([ 'Band', 'Zustand', 'Kanal', 'WLAN', 'Mesh-ID' ],
+		section(_('Neighbouring boxes in the mesh'), table([ _('Box'), BANDS['5g'], BANDS['2g'] ],
+			s.boxes.map(b => [ b.address, link(b, '5g'), link(b, '2g') ]), _('No box within radio range'))),
+		section(_('Known Tor gateways'), table([ _('Box'), _('Distance'), _('Last report'), _('State') ],
+			(t?.gates ?? []).map(g => [ g.address, hops(g.hops), _('%d s ago').format(g.age),
+				g.address == t.current ? _('in use') : (g.bad ? _('blocked after a failure') : _('ready')) ]),
+			_('No other box offers a gateway'))),
+		section(_('Radio'), table([ _('Band'), _('State'), _('Channel'), _('Wi-Fi'), _('Mesh ID') ],
 			Object.values(s.radios).map(r => [ BANDS[r.band], radioState(r),
 				r.channel ? '%d, %d MHz'.format(r.channel, r.width) : '–', r.ssid ?? '–', r.mesh_id ?? '–' ]))),
 		section('yggbox', table(null, updates(s))),
-		section('Box', table(null, [
-			[ 'Name', s.hostname ?? '–' ],
-			[ 'Laufzeit', '%t'.format(s.uptime) ],
-			[ 'Freier Speicher', '%d von %d MB'.format(s.memory.available / 1048576, s.memory.total / 1048576) ],
+		section(_('Box'), table(null, [
+			[ _('Name'), s.hostname ?? '–' ],
+			[ _('Uptime'), '%t'.format(s.uptime) ],
+			[ _('Free memory'), _('%d of %d MB').format(s.memory.available / 1048576, s.memory.total / 1048576) ],
 			[ 'OpenWrt', s.version ?? '–' ]
 		]))
 	];

@@ -2,29 +2,30 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Sucht, prüft und installiert neue yggbox-Images.
+# Finds, verifies and installs new yggbox images.
 #
-#   yggbox-update check     nachsehen
-#   yggbox-update install   nachsehen, laden, prüfen, flashen
-#   yggbox-update cron      täglicher Lauf, installiert nur mit yggbox.main.auto_update=1
+#   yggbox-update check     look for a new version
+#   yggbox-update install   look, download, verify, flash
+#   yggbox-update cron      daily run, installs only with yggbox.main.auto_update=1
 #
-# Dem Server wird nicht vertraut: Die Liste release.json muss mit einem der Schlüssel aus
-# dem Image signiert sein und nennt Größe und Prüfsumme jedes Images. Geladen wird über
-# Tor. Nur von Ygg-Adressen direkt, dorthin führt Tor nicht.
+# The server is not trusted: the list release.json must be signed with one of the keys in
+# the image, and it states size and checksum of every image. Downloads go through Tor,
+# except from Ygg addresses, which Tor cannot reach.
 . /etc/yggbox/build.conf
 DIR=/tmp/yggbox/update
 STATUS=/tmp/yggbox/update.json
+VERSION=
 AVAILABLE=
 
-status() { # zustand [text]; keine Anführungszeichen in den Texten
-	printf '{ "state": "%s", "message": "%s", "available": "%s", "time": %s }\n' \
-		"$1" "$2" "$AVAILABLE" "$(date +%s)" >"$STATUS.neu"
-	mv "$STATUS.neu" "$STATUS"
+status() { # state text; %s in the text stands for $VERSION, po/ holds the translations
+	printf '{ "state": "%s", "message": "%s", "version": "%s", "available": "%s", "time": %s }\n' \
+		"$1" "$2" "$VERSION" "$AVAILABLE" "$(date +%s)" >"$STATUS.new"
+	mv "$STATUS.new" "$STATUS"
 	[ "$1" != error ] || { logger -t yggbox-update "$2"; echo "$2" >&2; }
 }
 fail() { rm -rf "$DIR"; status error "$1"; exit 1; }
 
-fetch() { # datei höchstgröße
+fetch() { # file maximum-size
 	local ygg='^https\?://\[[23][0-9a-f][0-9a-f]:[0-9a-f:]*\]'
 	set -- "$1" "$2" --proto '=https' --location --proxy socks5h://127.0.0.1:9050
 	if echo "$UPDATE_URL" | grep -q "$ygg"; then
@@ -45,7 +46,7 @@ signed() {
 	return 1
 }
 
-newer() { # ist $1 neuer als $2? Punktgetrennte Zahlen
+newer() { # is $1 newer than $2? Numbers separated by dots
 	awk -v a="$1" -v b="$2" 'BEGIN {
 		n = split(a, x, "."); m = split(b, y, ".")
 		for (i = 1; i <= n || i <= m; i++)
@@ -57,48 +58,50 @@ newer() { # ist $1 neuer als $2? Punktgetrennte Zahlen
 get() { jsonfilter -q -i "$DIR/release.json" -e "$1"; }
 
 check() {
-	[ -n "$UPDATE_URL" ] && [ -n "$UPDATE_KEYS" ] || fail "Dieses Image hat keine Update-Quelle"
-	status checking "Suche nach Updates"
+	local version
+	[ -n "$UPDATE_URL" ] && [ -n "$UPDATE_KEYS" ] || fail "This image has no update source"
+	status checking "Checking for updates"
 	rm -rf "$DIR"
 	mkdir -p -m 0700 "$DIR"
-	fetch release.json 65536 && fetch release.json.sig 4096 || fail "Update-Quelle nicht erreichbar"
-	signed || fail "Signatur der Update-Liste ist ungültig"
-	VERSION="$(get '@.version')"
-	[ "$(get '@.product')" = yggbox ] && echo "$VERSION" | grep -qE '^[0-9]{1,8}(\.[0-9]{1,8}){0,3}$' ||
-		fail "Update-Liste ist unbrauchbar"
+	fetch release.json 65536 && fetch release.json.sig 4096 || fail "Update source not reachable"
+	signed || fail "The signature of the update list is invalid"
+	version="$(get '@.version')"
+	[ "$(get '@.product')" = yggbox ] && echo "$version" | grep -qE '^[0-9]{1,8}(\.[0-9]{1,8}){0,3}$' ||
+		fail "The update list is unusable"
+	VERSION="$version"
 	if ! newer "$VERSION" "$YGGBOX_VERSION"; then
-		status current "Kein neueres Image vorhanden"
+		status current "No newer image available"
 		return 1
 	fi
 	FILE="$(get "@.images['$DEVICE'].file")"
 	SIZE="$(get "@.images['$DEVICE'].size")"
 	SUM="$(get "@.images['$DEVICE'].sha256")"
 	if [ -z "$FILE" ]; then
-		status current "Version $VERSION gibt es nicht für dieses Gerät"
+		status current "Version %s is not available for this device"
 		return 1
 	fi
 	echo "$FILE $SIZE $SUM" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]* [0-9]{1,9} [0-9a-f]{64}$' ||
-		fail "Update-Liste ist unbrauchbar"
+		fail "The update list is unusable"
 	AVAILABLE="$VERSION"
-	status available "Version $VERSION ist verfügbar"
+	status available "Version %s is available"
 }
 
 install() {
 	local free
-	# Das Image liegt bis zum Flashen im RAM
+	# The image stays in RAM until it is flashed
 	free="$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)"
-	[ "$free" -gt $((SIZE / 1024 + 16384)) ] || fail "Zu wenig Speicher für das Image"
-	status loading "Lade Version $VERSION"
-	fetch "$FILE" "$SIZE" || fail "Das Image ließ sich nicht laden"
-	[ "$(sha256sum "$DIR/$FILE" | cut -d' ' -f1)" = "$SUM" ] || fail "Prüfsumme des Images stimmt nicht"
-	sysupgrade --test "$DIR/$FILE" >/dev/null 2>&1 || fail "Das Image passt nicht zu diesem Gerät"
-	status installing "Installiere Version $VERSION, die Box startet neu"
-	logger -t yggbox-update "Installiere Version $VERSION"
-	sysupgrade -q "$DIR/$FILE" || fail "Installation fehlgeschlagen"
+	[ "$free" -gt $((SIZE / 1024 + 16384)) ] || fail "Not enough memory for the image"
+	status loading "Downloading version %s"
+	fetch "$FILE" "$SIZE" || fail "The image could not be downloaded"
+	[ "$(sha256sum "$DIR/$FILE" | cut -d' ' -f1)" = "$SUM" ] || fail "The checksum of the image does not match"
+	sysupgrade --test "$DIR/$FILE" >/dev/null 2>&1 || fail "The image does not fit this device"
+	status installing "Installing version %s, the box will restart"
+	logger -t yggbox-update "Installing version $VERSION"
+	sysupgrade -q "$DIR/$FILE" || fail "The installation failed"
 }
 
-# Nicht alle Boxen am selben Tag: Ein fehlerhaftes Image soll nicht das ganze Netz treffen.
-# Jede wartet 0 bis 3 Tage ab dem Datum des Images, je nach ihrem Schlüssel.
+# Not all boxes on the same day: a faulty image must not hit the whole network.
+# Each one waits 0 to 3 days from the date of the image, depending on its key.
 turn() {
 	local pub day released
 	pub="$(uci -q get network.ygg.public_key | cut -c1-2)"
@@ -113,10 +116,10 @@ if [ "$1" = cron ]; then
 	sleep $(((RANDOM * 32768 + RANDOM) % 10800))
 fi
 exec 9>/tmp/yggbox/update.lock
-flock -n 9 || { echo "Läuft schon" >&2; exit 1; }
+flock -n 9 || { echo "Already running" >&2; exit 1; }
 case "$1" in
 	check) check || true;;
 	install) check && install;;
 	cron) check && [ "$(uci -q get yggbox.main.auto_update)" = 1 ] && turn && install;;
-	*) echo "Aufruf: yggbox-update check|install|cron" >&2; exit 1;;
+	*) echo "Usage: yggbox-update check|install|cron" >&2; exit 1;;
 esac

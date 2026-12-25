@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# yggbox: Kopie aus openwrt/packages (openwrt-25.12, net/yggdrasil 0.5.12-r2),
-# am 25.12.2026 ergänzt um die Option "priority" für Multicast-Interfaces
-# und "public_peers": 0 lässt alle Peers mit gesetztem "public" weg.
+# yggbox: copy from openwrt/packages (openwrt-25.12, net/yggdrasil 0.5.12-r2), extended on
+# 2026-12-25 with the option "priority" for multicast interfaces and with "public_peers":
+# 0 leaves out all peers that have "public" set.
 
 
 [ -n "$INCLUDE_ONLY" ] || {

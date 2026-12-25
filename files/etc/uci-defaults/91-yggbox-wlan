@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
-# WLAN: je Band ein Client-Netz und ein Mesh. Die Radios melden sich beim ersten
-# Start erst nach und nach an, deshalb warten. Klappt es nicht, bleibt dieses
-# Skript liegen und läuft beim nächsten Start erneut.
+# Wi-Fi: one client network and one mesh per band. On first boot the radios show up one
+# by one, so wait for them. If that fails, this script stays in place and runs again on
+# the next boot.
 . /etc/yggbox/build.conf
 
 find_radio() {
@@ -14,13 +14,13 @@ n=0
 while r5="$(find_radio 5g)"; r2="$(find_radio 2g)"; [ -z "$r5" ] || [ -z "$r2" ]; do
 	n=$((n + 1))
 	if [ "$n" -gt 30 ]; then
-		logger -t yggbox "WLAN nicht eingerichtet: 5 GHz='$r5' 2,4 GHz='$r2'"
+		logger -t yggbox "Wi-Fi not set up: 5 GHz='$r5' 2.4 GHz='$r2'"
 		exit 1
 	fi
 	sleep 1
 done
 
-setup() { # radio band kanal breite
+setup() { # radio band channel width
 	local radio="$1" band="$2" mode
 	mode="$(uci get "wireless.$radio.htmode")"
 	uci -q batch <<EOF

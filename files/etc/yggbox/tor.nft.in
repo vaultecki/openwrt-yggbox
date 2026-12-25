@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Leitet DNS, Zeitabfragen und TCP aus dem LAN um. Was hier nicht umgeleitet wird, weist die
-# normale Firewall ab. fd79:6762:746f::/48 sind Tors virtuelle Adressen.
+# Redirects DNS, time queries and TCP from the LAN. The normal firewall rejects whatever is
+# not redirected here. fd79:6762:746f::/48 are Tor's virtual addresses.
 table ip6 yggbox_tor
 delete table ip6 yggbox_tor
 table ip6 yggbox_tor {

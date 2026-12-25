@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Signierte Veröffentlichungen.
+"""Signed releases.
 
-  ./release.py key                Schlüsselpaar anlegen, einmalig
-  ./release.py build              alle Images bauen und signieren, nach build/release/<version>/
-  ./release.py sign ORDNER VERSION GERÄT=DATEI…   nur Liste schreiben und signieren
+  ./release.py key                create the key pair, once
+  ./release.py build              build and sign all images, into build/release/<version>/
+  ./release.py sign FOLDER VERSION DEVICE=FILE…   only write and sign the list
 
-Der private Schlüssel liegt außerhalb des Repos, siehe KEY oder YGGBOX_KEY.
+The private key is stored outside the repository, see KEY or YGGBOX_KEY.
 """
 import datetime
 import glob
@@ -27,24 +27,24 @@ KEY = pathlib.Path(os.environ.get("YGGBOX_KEY", "~/.config/yggbox/release.key"))
 def usign(*args):
     tools = glob.glob(str(ROOT / "build/work/*/openwrt-imagebuilder-*/staging_dir/host/bin/usign"))
     if not tools:
-        sys.exit("usign fehlt, es kommt mit dem ImageBuilder. Erst einmal ./build.sh ausführen.")
+        sys.exit("usign is missing, it comes with the ImageBuilder. Run ./build.sh once first.")
     return subprocess.run([tools[0], *map(str, args)], capture_output=True, text=True)
 
 
 def key():
     pub = KEY.with_suffix(".pub")
     if KEY.exists() or pub.exists():
-        sys.exit(f"{KEY} gibt es schon und wird nicht überschrieben")
+        sys.exit(f"{KEY} already exists and will not be overwritten")
     KEY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     old = os.umask(0o077)
     r = usign("-G", "-c", "yggbox release", "-s", KEY, "-p", pub)
     os.umask(old)
     if r.returncode or not KEY.exists():
         sys.exit(f"usign: {r.stderr}")
-    print(f"Privater Schlüssel: {KEY}\n"
-          "Sicher aufbewahren und eine Kopie anlegen: Wer ihn hat, kann jede Box übernehmen, die ihm\n"
-          "vertraut. Geht er verloren, bekommen diese Boxen keine Updates mehr.\n\n"
-          "In yggbox.toml oder local.toml unter [update] eintragen:\n"
+    print(f"Private key: {KEY}\n"
+          "Keep it safe and make a copy: whoever has it can take over every box that trusts it.\n"
+          "If it is lost, these boxes get no more updates.\n\n"
+          "Add this to yggbox.toml or local.toml under [update]:\n"
           f'keys = ["{pub.read_text().splitlines()[1]}"]')
 
 
@@ -58,33 +58,33 @@ def sign(folder, version, images, keys=None):
     path.write_text(json.dumps(listing, indent=1) + "\n")
     r = usign("-S", "-m", path, "-s", KEY, "-x", sig)
     if r.returncode or not sig.exists():
-        sys.exit(f"Signieren fehlgeschlagen: {r.stderr}")
+        sys.exit(f"Signing failed: {r.stderr}")
     if keys is None:
         return
-    check = folder / ".key"  # Sonst merkt man erst auf den Boxen, dass der Schlüssel nicht passt
+    check = folder / ".key"  # otherwise a wrong key would only show up on the boxes
     ok = False
     for k in keys:
         check.write_text(f"untrusted comment: yggbox\n{k}\n")
         ok = ok or usign("-V", "-q", "-m", path, "-x", sig, "-p", check).returncode == 0
     check.unlink(missing_ok=True)
     if not ok:
-        sys.exit("Die Images vertrauen diesem Schlüssel nicht: update.keys passt nicht zu " + str(KEY))
+        sys.exit("The images do not trust this key: update.keys does not match " + str(KEY))
 
 
 def build():
     cfg, _ = settings(release=True)
     if not KEY.exists():
-        sys.exit("Kein Schlüssel vorhanden, erst ./release.py key ausführen")
+        sys.exit("No key found, run ./release.py key first")
     if not cfg["update"]["url"] or not cfg["update"]["keys"]:
-        sys.exit("update.url und update.keys müssen gesetzt sein, sonst finden die Boxen das nächste Update nicht")
+        sys.exit("update.url and update.keys must be set, otherwise the boxes cannot find the next update")
     if cfg["test"]["iperf"]:
-        sys.exit("test.iperf öffnet einen Testport für das ganze Ygg-Netz. Für Veröffentlichungen in yggbox.toml abschalten.")
+        sys.exit("test.iperf opens a test port to the whole Ygg network. Switch it off in yggbox.toml for releases.")
     if subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout:
-        sys.exit("Es gibt nicht eingecheckte Änderungen. Veröffentlicht wird nur, was im Repo steht.")
+        sys.exit("There are uncommitted changes. Only what is in the repository gets released.")
     version = cfg["version"]
     out = ROOT / "build/release" / version
     if out.exists():
-        sys.exit(f"{out} gibt es schon. Neue Version in yggbox.toml eintragen oder den Ordner entfernen.")
+        sys.exit(f"{out} already exists. Set a new version in yggbox.toml or remove the folder.")
     devices = [p.stem for p in sorted((ROOT / "devices").glob("*.toml")) if not load(f"devices/{p.name}").get("test_only")]
     subprocess.run([ROOT / "build.sh", *devices], check=True, env={**os.environ, "YGGBOX_RELEASE": "1"})
     out.mkdir(parents=True)
@@ -97,9 +97,9 @@ def build():
             if kind == "sysupgrade":
                 images[d] = name
         if d not in images:
-            sys.exit(f"Kein sysupgrade-Image für {d}")
+            sys.exit(f"No sysupgrade image for {d}")
     sign(out, version, images, cfg["update"]["keys"])
-    print(f"\nFertig: {out}\nVeröffentlichen, zum Beispiel auf GitHub:\n"
+    print(f"\nDone: {out}\nTo publish it, for example on GitHub:\n"
           f"  git tag v{version} && git push origin v{version}\n"
           f"  gh release create v{version} {out.relative_to(ROOT)}/* --title 'yggbox {version}'")
 

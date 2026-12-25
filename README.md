@@ -69,8 +69,6 @@ The [trust model](doc/trust-model.md) explains who can do what, and lists the kn
 | [Hardware](doc/hardware.md) | compatible devices, known OpenWrt bugs |
 | [Roadmap](doc/roadmap.md) | milestones and open questions |
 
-Code comments, test output and the LuCI page are in German.
-
 ## License
 
 GPL-2.0-or-later, see [LICENSE](LICENSE). Exception: `files/lib/netifd/proto/yggdrasil.sh` is a modified copy from

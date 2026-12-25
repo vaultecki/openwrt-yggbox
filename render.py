@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Erzeugt aus yggbox.toml, local.toml und einem Geräteprofil den Datei-Overlay."""
+"""Creates the file overlay from yggbox.toml, local.toml and a device profile."""
 import base64
 import ipaddress
+import json
 import os
 import pathlib
 import re
 import shlex
 import shutil
+import struct
 import sys
 import tomllib
 
@@ -23,8 +25,8 @@ PACKAGES = [
 
 def merge(base, extra, path=""):
     for key, value in extra.items():
-        if key not in base:  # Tippfehler sollen nicht unbemerkt bleiben
-            sys.exit(f"local.toml: unbekannte Einstellung {path}{key}")
+        if key not in base:  # typos should not go unnoticed
+            sys.exit(f"local.toml: unknown setting {path}{key}")
         if isinstance(value, dict) and isinstance(base.get(key), dict):
             merge(base[key], value, f"{path}{key}.")
         else:
@@ -40,39 +42,39 @@ def load(name):
 def check(cfg):
     def need(ok, msg):
         if not ok:
-            sys.exit(f"Konfiguration: {msg}")
+            sys.exit(f"Configuration: {msg}")
 
     name, radio = cfg["name"], cfg["radio"]
     for key in ("ssid", "mesh_id"):
         need(1 <= len(name[key].encode()) <= 32 and name[key].isprintable(),
-             f"name.{key} muss 1 bis 32 Byte lang sein")
-    need(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,40}", name["hostname"]), "name.hostname ist ungültig")
-    need(re.fullmatch(r"[A-Z]{2}", radio["country"]), "radio.country braucht zwei Großbuchstaben")
-    need(1 <= radio["2g"]["channel"] <= 13, "radio.2g.channel muss 1 bis 13 sein")
-    need(radio["2g"]["width"] in (20, 40), "radio.2g.width muss 20 oder 40 sein")
-    need(36 <= radio["5g"]["channel"] <= 177, "radio.5g.channel ist kein 5-GHz-Kanal")
-    need(radio["5g"]["width"] in (20, 40, 80, 160), "radio.5g.width ist ungültig")
+             f"name.{key} must be 1 to 32 bytes long")
+    need(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,40}", name["hostname"]), "name.hostname is invalid")
+    need(re.fullmatch(r"[A-Z]{2}", radio["country"]), "radio.country needs two capital letters")
+    need(1 <= radio["2g"]["channel"] <= 13, "radio.2g.channel must be 1 to 13")
+    need(radio["2g"]["width"] in (20, 40), "radio.2g.width must be 20 or 40")
+    need(36 <= radio["5g"]["channel"] <= 177, "radio.5g.channel is not a 5 GHz channel")
+    need(radio["5g"]["width"] in (20, 40, 80, 160), "radio.5g.width is invalid")
     for band in ("2g", "5g"):
-        need(0 <= radio[band]["priority"] <= 254, f"radio.{band}.priority muss 0 bis 254 sein")
+        need(0 <= radio[band]["priority"] <= 254, f"radio.{band}.priority must be 0 to 254")
     need(ipaddress.IPv6Address(cfg["admin"]["address"]) in ipaddress.ip_network("fd00::/8"),
-         "admin.address muss in fd00::/8 liegen")
+         "admin.address must be within fd00::/8")
     for peer in cfg["yggdrasil"]["peers"]:
-        need(re.fullmatch(r"(tcp|tls|quic|ws|wss)://[^\s'\"]+", peer), f"ungültiger Peer {peer}")
+        need(re.fullmatch(r"(tcp|tls|quic|ws|wss)://[^\s'\"]+", peer), f"invalid peer {peer}")
 
     update = cfg["update"]
-    need(re.fullmatch(r"[0-9]{1,8}(\.[0-9]{1,8}){0,3}", cfg["version"]), "version muss wie 1.2.3 aussehen")
+    need(re.fullmatch(r"[0-9]{1,8}(\.[0-9]{1,8}){0,3}", cfg["version"]), "version must look like 1.2.3")
     need(not update["url"] or re.fullmatch(r"https://[^\s'\"]+|http://\[[23][0-9a-f]{2}:[0-9a-f:]+\][^\s'\"]*", update["url"]),
-         "update.url muss mit https:// beginnen oder auf eine Ygg-Adresse zeigen")
+         "update.url must start with https:// or point to a Ygg address")
     for key in update["keys"]:
         try:
             raw = base64.b64decode(key, validate=True)
         except ValueError:
             raw = b""
-        need(len(raw) == 42 and raw[:2] == b"Ed", f"ungültiger Update-Schlüssel {key}")
+        need(len(raw) == 42 and raw[:2] == b"Ed", f"invalid update key {key}")
 
 
 def settings(release=False):
-    """Einstellungen mit und ohne local.toml. Für Veröffentlichungen zählt daraus nur [update]."""
+    """Settings with and without local.toml. For releases, only its [update] section counts."""
     base, cfg = load("yggbox.toml"), load("yggbox.toml")
     if (ROOT / "local.toml").exists():
         local = load("local.toml")
@@ -82,7 +84,7 @@ def settings(release=False):
 
 
 def environment(cfg):
-    """Werte, die die Skripte auf der Box brauchen und die local.toml ändern kann."""
+    """Values the scripts on the box need and local.toml can change."""
     radio = cfg["radio"]
     return {
         "SSID": cfg["name"]["ssid"],
@@ -106,6 +108,59 @@ def shell(env):
     return "".join(f"{k}={shlex.quote(str(v))}\n" for k, v in env.items())
 
 
+def sfh(data):
+    """SuperFastHash, by which LuCI looks up its texts. ASCII only."""
+    def u16(i):
+        return data[i] | data[i + 1] << 8
+
+    n, m = len(data), 0xffffffff
+    h, i = n, n & ~3
+    for k in range(0, i, 4):
+        h = (h + u16(k)) & m
+        h = (h << 16 & m) ^ u16(k + 2) << 11 ^ h
+        h = (h + (h >> 11)) & m
+    if n & 3 == 3:
+        h = (h + u16(i)) & m
+        h ^= h << 16 & m
+        h ^= data[i + 2] << 18
+        h = (h + (h >> 11)) & m
+    elif n & 3 == 2:
+        h = (h + u16(i)) & m
+        h ^= h << 11 & m
+        h = (h + (h >> 17)) & m
+    elif n & 3 == 1:
+        h = (h + data[i]) & m
+        h ^= h << 10 & m
+        h = (h + (h >> 1)) & m
+    for left, right in ((3, 5), (4, 17), (25, 6)):
+        h ^= h << left & m
+        h = (h + (h >> right)) & m
+    return h
+
+
+def translations():
+    """Texts from po/, as {language: {English: translation}}."""
+    out = {}
+    for po in (ROOT / "po").glob("*.po"):
+        entries = re.findall(r'^msgid (".+")\nmsgstr (".+")$', po.read_text(), re.M)
+        out[po.stem] = {json.loads(a): json.loads(b) for a, b in entries}
+    return out
+
+
+def write_translations(folder):
+    """The .lmo files LuCI reads. The ImageBuilder does not include LuCI's own converter."""
+    folder = pathlib.Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for lang, texts in translations().items():
+        data, index = b"", []
+        for english, text in texts.items():
+            raw = text.encode()
+            index.append((sfh(english.encode("ascii")), 1, len(data), len(raw)))
+            data += raw + bytes(-len(raw) % 4)
+        table = b"".join(struct.pack(">4I", *entry) for entry in sorted(index))
+        (folder / f"yggbox.{lang}.lmo").write_bytes(data + table + struct.pack(">I", len(data)))
+
+
 def main():
     device_name, out = sys.argv[1], pathlib.Path(sys.argv[2])
     release = os.environ.get("YGGBOX_RELEASE") == "1"
@@ -115,11 +170,12 @@ def main():
     overlay = out / "files"
     shutil.rmtree(overlay, ignore_errors=True)
     shutil.copytree(ROOT / "files", overlay)
+    write_translations(overlay / "usr/lib/lua/luci/i18n")
 
     env, base_env = environment(cfg), environment(base)
     fixed = {"YGGBOX_VERSION": cfg["version"], "DEVICE": device_name, "SINGLE_PORT": dev.get("single_port", "")}
     conf = overlay / "etc/yggbox"
-    # Die letzte Zeile lässt Abweichungen gelten, die 90-yggbox aus local.image übernommen hat
+    # The last line applies the differences that 90-yggbox took over from local.image
     (conf / "build.conf").write_text(
         shell(fixed | base_env) + "[ ! -f /etc/yggbox/local.conf ] || . /etc/yggbox/local.conf\n")
     if not release and (ROOT / "local.toml").exists():

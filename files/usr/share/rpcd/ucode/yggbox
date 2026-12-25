@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 ecki
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Liefert der LuCI-Seite „yggbox“ den Zustand der Box und stößt Updates an.
+// Gives the yggbox page in LuCI the state of the box and starts updates.
 'use strict';
 
 import * as fs from 'fs';
@@ -21,7 +21,7 @@ function ask_ygg(request) {
 	let s = socket.create(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC), buf = '', reply = null;
 	if (s?.connect({ family: socket.AF_UNIX, path: YGG_ADMIN }) &&
 	    s.send(sprintf('%J\n', { request }), socket.MSG_NOSIGNAL)) {
-		// Höchstens kurz warten, rpcd bedient währenddessen niemanden sonst
+		// Wait only briefly, rpcd serves nobody else in the meantime
 		while (!reply && length(buf) < 1048576 && length(socket.poll(1500, s)) && s.recv) {
 			let data = s.recv(65536);
 			if (!length(data))
@@ -48,7 +48,7 @@ function meshname(address) {
 	return out + substr(B32, (val << (5 - bits)) & 31, 1) + '.meshname';
 }
 
-// Zustand eines Mesh-Radios und Signal je Nachbar (MAC -> dBm)
+// State of a mesh radio and signal per neighbour (MAC -> dBm)
 function radio(band, uci) {
 	let dev = `mesh${band}`, info = run(`iw dev ${dev} info`), signal = {}, mac = null;
 	let conf = uci.get_all('wireless', uci.get('wireless', dev, 'device') ?? '') ?? {};
@@ -68,7 +68,7 @@ function radio(band, uci) {
 		else if (mac && (m = match(line, /^\s+signal:\s+(-?[0-9]+)/)))
 			signal[mac] = +m[1];
 	}
-	// Ein Radartreffer sperrt den ganzen Block, nicht nur den Hauptkanal
+	// A radar hit blocks the whole channel block, not just the primary channel
 	let phy = match(info, /wiphy ([0-9]+)/)?.[1];
 	if (band == '5g' && phy != null && r.channel) {
 		let n = max(1, r.width / 20), first = 36 + int((r.channel - 36) / 4 / n) * n * 4, ch = 0;
@@ -83,7 +83,7 @@ function radio(band, uci) {
 	return r;
 }
 
-// fe80::… mit eingebetteter MAC -> MAC
+// fe80::… with embedded MAC -> MAC
 function mac_of(ll) {
 	let a = iptoarr(ll);
 	if (length(a) != 16 || a[11] != 0xff || a[12] != 0xfe)
@@ -103,7 +103,7 @@ function status() {
 		}
 		if (!p.up || !p.address)
 			continue;
-		// Je Band gibt es oft zwei Verbindungen, eine von jeder Seite aufgebaut
+		// Each band often has two connections, one set up from either side
 		let links = (boxes[p.address] ??= {}), l = links[m[3]];
 		if (!l || p.latency < l.latency)
 			links[m[3]] = { latency: p.latency, priority: p.priority ?? 0, signal: radios[m[3]].signal[mac_of(m[1])] };
@@ -116,7 +116,7 @@ function status() {
 			mem[m[1]] = +m[2] * 1024;
 	}
 	try { gate = json(fs.readfile('/tmp/yggbox/status')); } catch (e) {}
-	// Ohne laufenden Dienst bliebe die alte Datei liegen
+	// If the service is not running, the old file is still there
 	if (gate && time() - (fs.stat('/tmp/yggbox/status')?.mtime ?? 0) > 60)
 		gate = null;
 	let update = null, build = fs.readfile('/etc/yggbox/build.conf') ?? '';
@@ -135,7 +135,7 @@ function status() {
 	};
 }
 
-// Läuft im Hintergrund weiter, den Verlauf zeigt status
+// Keeps running in the background, status shows the progress
 function update(what) {
 	return () => ({ result: system(`/usr/sbin/yggbox-update ${what} </dev/null >/dev/null 2>&1 &`) == 0 });
 }

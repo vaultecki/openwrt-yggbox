@@ -2,14 +2,14 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# LuCI-Seite „yggbox“: Statusdienst, Rechte, Umschalter. Die Oberfläche selbst wird
-# hier nicht bedient. Mit BROWSER=<datei> lauscht dort danach ein Unix-Socket, der zum
-# Webserver der Box führt, bis man abbricht.
+# yggbox page in LuCI: status service, permissions, switches, translation. The user
+# interface itself is not operated here. With BROWSER=<file>, a Unix socket that leads to
+# the web server of the box listens there afterwards, until you abort.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
-is() { local d="$1" want="$2" got; got="$("${@:3}" 2>&1)"; if [[ $got =~ $want ]]; then ok "$d"; else bad "$d (erhalten: $got)"; fi; }
+is() { local d="$1" want="$2" got; got="$("${@:3}" 2>&1)"; if [[ $got =~ $want ]]; then ok "$d"; else bad "$d (got: $got)"; fi; }
 
-# WLAN gibt es im Namespace nicht: Ausgaben von iw nachstellen, mit den echten MACs
-in_box a mv /tmp/wireless.fertig /etc/config/wireless
+# There is no Wi-Fi in the namespace: imitate the output of iw, with the real MACs
+in_box a mv /tmp/wireless.done /etc/config/wireless
 mac="$(ip -n b -j link show mesh5g | python3 -c 'import json,sys;print(json.load(sys.stdin)[0]["address"])')"
 cat >"$T/a/usr/sbin/iw" <<S
 #!/bin/sh
@@ -21,54 +21,70 @@ case "\$*" in
 esac
 S
 chmod +x "$T/a/usr/sbin/iw"; echo available >"$T/a/tmp/dfs"
-# Ohne procd hier von Hand starten
+# No procd here, so start by hand
 in_box a yggbox-gate 1 >/dev/null 2>&1 &
 sleep 3
-rpc() { # sitzung objekt methode [argumente]
+rpc() { # session object method [arguments]
 	ip netns exec ca curl -gsm 10 "http://[$ADM]/ubus" \
 		-d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$1\",\"$2\",\"$3\",${4:-{\}}]}"
 }
 NONE=00000000000000000000000000000000
-# Das Passwort ist wie ab Werk leer
+# The password is empty, as it is by default
 SID="$(rpc $NONE session login '{"username":"root","password":""}' | grep -oE '"ubus_rpc_session": ?"[0-9a-f]+' | grep -oE '[0-9a-f]{32}')"
-check "Anmeldung" [ -n "$SID" ]
-is "Status ohne Anmeldung verweigert" 'Access denied|"result":\[6\]' rpc $NONE yggbox status
+check "login" [ -n "$SID" ]
+is "status refused without login" 'Access denied|"result":\[6\]' rpc $NONE yggbox status
 get() { rpc "$SID" yggbox status | python3 -c 'import json,sys
 s=json.load(sys.stdin)["result"][1]; print(eval(sys.argv[1]))' "$1"; }
-is "eigene Adresse" "^$(in_box a yggdrasilctl -json -endpoint=unix:///tmp/yggdrasil/ygg.sock getself | grep -oP '"address": "\K[^"]+')$" get 's["address"]'
-is "Nachbar mit Signal und beiden Bändern" "^$BOXB -61 0 1$" get '"%s %s %s %s" % (s["boxes"][0]["address"], s["boxes"][0]["links"]["5g"]["signal"], s["boxes"][0]["links"]["5g"]["priority"], s["boxes"][0]["links"]["2g"]["priority"])'
-is "Kanal und Abweichung davon" '^100 100 80 1 6$' get '"%s %s %s %s %s" % tuple(s["radios"][b][k] for b,k in [("5g","channel"),("5g","active"),("5g","width"),("2g","channel"),("2g","active")])'
-is "kein Radar" False get 's["radios"]["5g"]["radar"]'
+is "own address" "^$(in_box a yggdrasilctl -json -endpoint=unix:///tmp/yggdrasil/ygg.sock getself | grep -oP '"address": "\K[^"]+')$" get 's["address"]'
+is "neighbour with signal and both bands" "^$BOXB -61 0 1$" get '"%s %s %s %s" % (s["boxes"][0]["address"], s["boxes"][0]["links"]["5g"]["signal"], s["boxes"][0]["links"]["5g"]["priority"], s["boxes"][0]["links"]["2g"]["priority"])'
+is "channel and deviation from it" '^100 100 80 1 6$' get '"%s %s %s %s %s" % tuple(s["radios"][b][k] for b,k in [("5g","channel"),("5g","active"),("5g","width"),("2g","channel"),("2g","active")])'
+is "no radar" False get 's["radios"]["5g"]["radar"]'
 echo unavailable >"$T/a/tmp/dfs"
-is "Radartreffer im Block wird erkannt" True get 's["radios"]["5g"]["radar"]'
-is "Tor-Dienst meldet sich" True get 's["tor"]["wan"]'
-is "Meshname passt zum Resolver" "$(grep -oE '[a-z2-7]{26}.meshname' "$T/a.log" | head -n1)" get 's["meshname"]'
+is "radar hit in the channel block is detected" True get 's["radios"]["5g"]["radar"]'
+is "Tor service reports" True get 's["tor"]["wan"]'
+is "mesh name matches the resolver" "$(grep -oE '[a-z2-7]{26}.meshname' "$T/a.log" | head -n1)" get 's["meshname"]'
 
-# Öffentliche Peers umschalten. netifd muss Yggdrasil dafür von selbst neu starten.
+# Switch public peers. netifd has to restart Yggdrasil for that by itself.
 in_box a sh -c "uci set network.ygg_peer0=yggdrasil_ygg_peer; uci set network.ygg_peer0.address=tcp://198.51.100.1:7; uci set network.ygg_peer0.public=1; uci commit network"
 in_box a ifup ygg
 peers() { [ "$(get 'len(s["peers"])')" = "$1" ]; }
-check "öffentlicher Peer eingetragen" wait_for 15 peers 1
+check "public peer configured" wait_for 15 peers 1
 rpc "$SID" uci set '{"config":"network","section":"ygg","values":{"public_peers":"0"}}' >/dev/null
 rpc "$SID" uci apply '{"rollback":false,"timeout":30}' >/dev/null
 in_box a ubus call network reload
-check "Abschalten entfernt ihn" wait_for 15 peers 0
-check "Mesh kommt danach wieder" wait_for 20 two_links
-check "abgemeldet als Abschalter sichtbar" [ "$(get 's["public_peers"]')" = False ]
-is "Version" "$(grep -oP '^version = "\K[^"]+' yggbox.toml | head -n1)" get 's["yggbox"]'
-is "Updatesuche ohne Anmeldung verweigert" 'Access denied|"result":\[6\]' rpc $NONE yggbox update_check
-is "Updatesuche wird angestoßen" '"result":true' rpc "$SID" yggbox update_check
+check "switching off removes it" wait_for 15 peers 0
+check "mesh comes back afterwards" wait_for 20 two_links
+check "visible as switched off" [ "$(get 's["public_peers"]')" = False ]
+is "version" "$(grep -oP '^version = "\K[^"]+' yggbox.toml | head -n1)" get 's["yggbox"]'
+is "update check refused without login" 'Access denied|"result":\[6\]' rpc $NONE yggbox update_check
+is "update check is started" '"result":true' rpc "$SID" yggbox update_check
 sleep 1
-is "und meldet ihr Ergebnis" 'keine Update-Quelle' get 's["update"]["message"]'
+is "and reports its result" 'no update source' get 's["update"]["message"]'
 for f in status settings; do
-	is "Seite $f wird ausgeliefert" 'view.extend' ip netns exec ca curl -gs "http://[$ADM]/luci-static/resources/view/yggbox/$f.js"
+	is "page $f is served" 'view.extend' ip netns exec ca curl -gs "http://[$ADM]/luci-static/resources/view/yggbox/$f.js"
 done
-# Zweiter Lauf der Ersteinrichtung wie nach einem Update
-in_box a sh -c 'uci set system.@system[0].hostname=meine; uci set yggbox.main.share_tor=0; uci commit; cd /etc/uci-defaults; (. ./90-yggbox)'
-is "Einstellungen überstehen ein Update" '^meine 0 0$' in_box a sh -c 'echo $(uci get system.@system[0].hostname) $(uci get yggbox.main.share_tor) $(uci get network.ygg.public_peers)'
+is "browser gets the German texts" 'Keine Box in Funkreichweite' ip netns exec ca curl -gsLm 10 "http://[$ADM]/cgi-bin/luci/admin/translations/de"
+# LuCI silently shows the English text if a translation is missing
+texts() { python3 - <<'P'
+import json, pathlib, re, render
+files = pathlib.Path("files")
+used = {json.loads(f'"{t}"') for js in (files / "www").rglob("*.js") for t in re.findall(r"\b_\('([^']*)'\)", js.read_text())}
+used |= {e["title"] for e in json.load(open(files / "usr/share/luci/menu.d/yggbox.json")).values()} - {"yggbox"}
+used |= {json.load(open(files / "usr/share/rpcd/acl.d/yggbox.json"))["yggbox"]["description"]}
+used |= set(re.findall(r'(?:status [a-z]+|fail) "([^"$]+)"', (files / "usr/sbin/yggbox-update").read_text()))
+for lang, known in render.translations().items():
+    form = lambda t: re.findall(r"%.", t)
+    print(lang, "missing", sorted(used - set(known)), "unused", sorted(set(known) - used),
+          "placeholders", [t for t in known if form(t) != form(known[t])])
+P
+}
+is "every text is translated" '^de missing \[\] unused \[\] placeholders \[\]$' texts
+# Second run of the first-boot setup, as after an update
+in_box a sh -c 'uci set system.@system[0].hostname=mybox; uci set yggbox.main.share_tor=0; uci commit; cd /etc/uci-defaults; (. ./90-yggbox)'
+is "settings survive an update" '^mybox 0 0$' in_box a sh -c 'echo $(uci get system.@system[0].hostname) $(uci get yggbox.main.share_tor) $(uci get network.ygg.public_peers)'
 if [ -n "${BROWSER:-}" ]; then
 	echo available >"$T/a/tmp/dfs"
-	# LuCI braucht das ubus-Objekt „system“, das sonst procd liefert
+	# LuCI needs the ubus object "system", which procd normally provides
 	cat >"$T/a/tmp/system.uc" <<'S'
 import * as ubus from 'ubus'; import * as uloop from 'uloop';
 uloop.init();
@@ -82,8 +98,8 @@ uloop.run();
 S
 	in_box a ucode /tmp/system.uc &
 	in_box a sh -c '. /etc/uci-defaults/luci-i18n-base-de'
-	echo '{ "state": "available", "message": "Version 9.9.9 ist verfügbar", "available": "9.9.9", "time": 1798227471 }' >"$T/a/tmp/yggbox/update.json"
-	echo "Browser-Zugang: $BROWSER"
+	echo '{ "state": "available", "message": "Version %s is available", "version": "9.9.9", "available": "9.9.9", "time": 1798227471 }' >"$T/a/tmp/yggbox/update.json"
+	echo "Browser access: $BROWSER"
 	ip netns exec ca python3 "$(dirname "$(readlink -f "$0")")/helper.py" web "$BROWSER" "$ADM" 80
 fi
 summary

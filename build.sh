@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Baut yggbox-Images:  ./build.sh [gerät ...]
-# Ohne Angabe: alle echten Geräte aus devices/. Ergebnis: build/images/<gerät>/
+# Builds yggbox images:  ./build.sh [device ...]
+# Without arguments: all real devices from devices/. Result: build/images/<device>/
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -13,11 +13,11 @@ if [ ${#devices[@]} -eq 0 ]; then
 	done
 fi
 
-fetch() { # Archiv laden und gegen die festgelegte Prüfsumme prüfen
+fetch() { # download the archive and compare it with the pinned checksum
 	local file="build/dl/$IB.tar.zst"
 	mkdir -p build/dl
 	if [ ! -f "$file" ]; then
-		echo "Lade $IB"
+		echo "Downloading $IB"
 		curl -fL --no-progress-meter -o "$file.part" \
 			"https://downloads.openwrt.org/releases/$VERSION/targets/$TARGET/$IB.tar.zst"
 		mv "$file.part" "$file"
@@ -25,12 +25,12 @@ fetch() { # Archiv laden und gegen die festgelegte Prüfsumme prüfen
 	echo "$SHA256  $file" | sha256sum --check --quiet
 }
 
-build() { # jedes Gerät hat seinen eigenen ImageBuilder, daher parallel möglich
+build() { # each device has its own ImageBuilder, so they can run in parallel
 	local work="build/work/$1" out="build/images/$1"
 	. "$work/build.env"
-	if [ ! -f "$work/$IB/.entpackt" ]; then
+	if [ ! -f "$work/$IB/.unpacked" ]; then
 		tar --zstd -xf "build/dl/$IB.tar.zst" -C "$work" || return 1
-		touch "$work/$IB/.entpackt"
+		touch "$work/$IB/.unpacked"
 	fi
 	rm -rf "$out"
 	mkdir -p "$out"
@@ -39,7 +39,7 @@ build() { # jedes Gerät hat seinen eigenen ImageBuilder, daher parallel möglic
 }
 
 for dev in "${devices[@]}"; do
-	[ -f "devices/$dev.toml" ] || { echo "Unbekanntes Gerät: $dev" >&2; exit 1; }
+	[ -f "devices/$dev.toml" ] || { echo "Unknown device: $dev" >&2; exit 1; }
 	mkdir -p "build/work/$dev"
 	python3 render.py "$dev" "build/work/$dev"
 	. "build/work/$dev/build.env"
@@ -54,9 +54,9 @@ done
 failed=0
 for i in "${!devices[@]}"; do
 	if wait "${pids[$i]}"; then
-		echo "Fertig: build/images/${devices[$i]}/"
+		echo "Done: build/images/${devices[$i]}/"
 	else
-		echo "FEHLER bei ${devices[$i]}, siehe build/work/${devices[$i]}/build.log" >&2
+		echo "FAILED: ${devices[$i]}, see build/work/${devices[$i]}/build.log" >&2
 		failed=1
 	fi
 done

@@ -11,7 +11,7 @@
 		"action": { "type": "view", "path": "yggbox/status" }
 	},
 	"admin/yggbox/settings": {
-		"title": "Einstellungen",
+		"title": "Settings",
 		"order": 2,
 		"action": { "type": "view", "path": "yggbox/settings" }
 	}

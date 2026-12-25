@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Kleine Gegenstellen für tests/tor.sh: Proxy ins Internet, mDNS-Gerät, DNS-Abfrage."""
+"""Small counterparts for the tests: proxy to the internet, mDNS device, DNS and NTP queries."""
 import ipaddress
 import os
 import socket
@@ -36,7 +36,7 @@ def serve(listener, handler):
 
 
 def connect_proxy(path):
-    """CONNECT-Proxy am Unix-Socket, läuft außerhalb der Namespaces."""
+    """CONNECT proxy on a Unix socket, runs outside the namespaces."""
     def handle(conn):
         head = b""
         while b"\r\n\r\n" not in head:
@@ -48,7 +48,7 @@ def connect_proxy(path):
         try:
             out = socket.create_connection((host.strip("[]"), int(port)), 10)
         except OSError:
-            conn.sendall(b"HTTP/1.0 502 Fehler\r\n\r\n")
+            conn.sendall(b"HTTP/1.0 502 Error\r\n\r\n")
             conn.close()
             return
         out.settimeout(None)
@@ -62,7 +62,7 @@ def connect_proxy(path):
 
 
 def forward(addr, port, path):
-    """Leitet einen TCP-Port im Test-WAN an den Unix-Socket weiter."""
+    """Forwards a TCP port in the test WAN to the Unix socket."""
     def handle(conn):
         out = socket.socket(socket.AF_UNIX)
         out.connect(path)
@@ -76,7 +76,7 @@ def encode(name):
 
 
 def mdns(name, *addrs):
-    """Antwortet auf mDNS-Fragen nach name.local, wie Avahi oder Bonjour."""
+    """Answers mDNS queries for name.local, like Avahi or Bonjour."""
     s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
     s.bind(("::", 5353))
     group = ipaddress.ip_address("ff02::fb").packed
@@ -91,7 +91,7 @@ def mdns(name, *addrs):
 
 
 def query(server, name, qtype="AAAA"):
-    """Gibt 'rcode adresse ...' aus."""
+    """Prints 'rcode address ...'."""
     q = os.urandom(2) + struct.pack(">HHHHH", 256, 1, 0, 0, 0) + encode(name) + struct.pack(">HH", {"A": 1, "AAAA": 28}[qtype], 1)
     s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
     s.settimeout(6)
@@ -106,11 +106,11 @@ def query(server, name, qtype="AAAA"):
         out = [str(ipaddress.ip_address(r[len(q) + 28 * i + 12:][:16])) for i in range(n)]
         print(r[3] & 15, *out)
         return
-    print("keine Antwort")
+    print("no reply")
 
 
 def transparent(path):
-    """Nimmt per nft umgeleitete Verbindungen an und reicht sie über connect_proxy weiter."""
+    """Accepts connections redirected by nft and passes them on through connect_proxy."""
     def handle(c):
         port, host = struct.unpack("!2xH4s8x", c.getsockopt(socket.SOL_IP, 80, 16))
         u = socket.socket(socket.AF_UNIX)
@@ -143,26 +143,26 @@ def transparent(path):
 
 
 def web(path, host, port):
-    """Unix-Socket, der zu einem Webserver im Namespace führt."""
+    """Unix socket that leads to a web server in the namespace."""
     s = socket.socket(socket.AF_UNIX)
-    os.chdir(os.path.dirname(path) or ".")  # Socketpfade dürfen nur etwa 100 Zeichen haben
+    os.chdir(os.path.dirname(path) or ".")  # socket paths are limited to about 100 characters
     s.bind(os.path.basename(path))
     s.listen(50)
     serve(s, lambda c: both(c, socket.create_connection((host, int(port)))))
 
 
 def ntp(server):
-    """Fragt einen Zeitserver und gibt Stratum und Abweichung aus."""
+    """Asks a time server and prints stratum and offset."""
     s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
     s.settimeout(3)
     s.connect((server, 123))
     s.send(b"\x23" + bytes(47))
     r = s.recv(100)
-    print("stratum", r[1], "abweichung", round(struct.unpack(">I", r[40:44])[0] - 2208988800 - time.time()))
+    print("stratum", r[1], "offset", round(struct.unpack(">I", r[40:44])[0] - 2208988800 - time.time()))
 
 
 def dhcpv6():
-    """Zustandslose DHCPv6-Anfrage, gibt angebotene Zeitserver (Option 56) aus."""
+    """Stateless DHCPv6 request, prints the offered time servers (option 56)."""
     s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
     s.bind(("::", 546))
     s.settimeout(5)
@@ -178,7 +178,7 @@ def dhcpv6():
 
 
 def connect(server, target):
-    """Versucht CONNECT über den Proxy einer Box und gibt die Statuszeile aus."""
+    """Tries CONNECT through the proxy of a box and prints the status line."""
     s = socket.create_connection((server, 9055), 5)
     s.sendall(f"CONNECT {target} HTTP/1.0\r\n\r\n".encode())
     print(s.recv(100).split(b"\r\n")[0].decode())

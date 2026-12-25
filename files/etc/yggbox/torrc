@@ -1,5 +1,5 @@
-# yggbox: nur Client, für die Umleitung aus dem LAN, den eigenen Resolver und Updates.
-# Kommt immer aus dem Image. Eigene Ergänzungen: Dateien in /etc/tor/torrc.d/
+# yggbox: client only, for redirected LAN traffic, the box's own resolver and updates.
+# Always comes from the image. Your own additions: files in /etc/tor/torrc.d/
 User tor
 Log notice syslog
 DataDirectory /var/lib/tor

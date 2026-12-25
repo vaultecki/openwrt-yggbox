@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Diese Regeln kommen immer aus dem Image, auch nach einem Update. Eigene gehören nach
-# /etc/config/firewall und brauchen andere Namen als ygb_*.
+# These rules always come from the image, even after an update. Your own belong into
+# /etc/config/firewall and need names other than ygb_*.
 #
-# Es gibt bewusst keine Weiterleitung von oder nach wan. Im LAN gibt es kein IPv4.
+# There is no forwarding from or to wan, on purpose. There is no IPv4 in the LAN.
 
 config defaults 'ygb_defaults'
 	option input 'REJECT'
@@ -42,7 +42,7 @@ config zone 'ygb_zone_mesh'
 	option output 'ACCEPT'
 	option forward 'REJECT'
 
-# Clients sind im Ygg-Netz erreichbar
+# Clients are reachable in the Ygg network
 config forwarding 'ygb_lan_ygg'
 	option src 'lan'
 	option dest 'ygg'
@@ -51,17 +51,17 @@ config forwarding 'ygb_ygg_lan'
 	option src 'ygg'
 	option dest 'lan'
 
-# Verwaltung nur per Kabel: /etc/yggbox/bridge.nft markiert Pakete aus dem WLAN
-config rule 'ygb_verwaltung_wlan_sperren'
-	option name 'Verwaltung-WLAN-sperren'
+# Administration by cable only: /etc/yggbox/bridge.nft marks packets from the Wi-Fi
+config rule 'ygb_admin_wifi_block'
+	option name 'Admin-WiFi-Block'
 	option src 'lan'
 	option proto 'tcp'
 	option dest_port '22 80 443'
 	option mark '0x79670000'
 	option target 'REJECT'
 
-config rule 'ygb_verwaltung_kabel'
-	option name 'Verwaltung-Kabel'
+config rule 'ygb_admin_cable'
+	option name 'Admin-Cable'
 	option src 'lan'
 	option family 'ipv6'
 	option proto 'tcp'
@@ -76,7 +76,7 @@ config rule 'ygb_lan_dns'
 	option dest_port '53'
 	option target 'ACCEPT'
 
-# Von /etc/yggbox/tor.nft umgeleitete Verbindungen
+# Connections redirected by /etc/yggbox/tor.nft
 config rule 'ygb_lan_tor'
 	option name 'LAN-Tor'
 	option src 'lan'
@@ -85,7 +85,7 @@ config rule 'ygb_lan_tor'
 	option dest_port '9040'
 	option target 'ACCEPT'
 
-# Antworten von Clients auf mDNS-Fragen von yggbox-dns
+# Replies from clients to mDNS queries of yggbox-dns
 config rule 'ygb_lan_mdns'
 	option name 'LAN-mDNS'
 	option src 'lan'
@@ -95,7 +95,7 @@ config rule 'ygb_lan_mdns'
 	option dest_port '5354'
 	option target 'ACCEPT'
 
-# Andere Boxen fragen hier nach Namen aus diesem LAN
+# Other boxes ask here for names from this LAN
 config rule 'ygb_ygg_meshname'
 	option name 'Ygg-Meshname'
 	option src 'ygg'
@@ -104,9 +104,9 @@ config rule 'ygb_ygg_meshname'
 	option dest_port '53'
 	option target 'ACCEPT'
 
-# Zugang für Boxen ohne Internetanschluss: Uhrzeit, Austausch und Tor-Proxy
-config rule 'ygb_ygg_zeit_austausch'
-	option name 'Ygg-Zeit-Austausch'
+# Access for boxes without internet connection: time, exchange and Tor proxy
+config rule 'ygb_ygg_time_exchange'
+	option name 'Ygg-Time-Exchange'
 	option src 'ygg'
 	option family 'ipv6'
 	option proto 'udp'
@@ -161,9 +161,9 @@ config rule 'ygb_wan_dhcpv6'
 	option dest_port '546'
 	option target 'ACCEPT'
 
-# Ygg-Peering über das Mesh: Suche per Multicast, Verbindung per TLS
-config rule 'ygb_mesh_ygg_suche'
-	option name 'Mesh-Ygg-Suche'
+# Ygg peering over the mesh: discovery by multicast, connection by TLS
+config rule 'ygb_mesh_ygg_discovery'
+	option name 'Mesh-Ygg-Discovery'
 	option src 'mesh'
 	option family 'ipv6'
 	option proto 'udp'

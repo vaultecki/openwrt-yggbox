@@ -4,7 +4,7 @@
 > Flashing itself is not. Try the first update on a box you can easily get to. See the [roadmap](roadmap.md).
 
 Once a night each box looks for new images through Tor, even without its own internet connection. You install them with
-a click on the yggbox page, or let the box do it by switching on automatic updates (*Updates automatisch*).
+a click on the yggbox page, or let the box do it by switching on automatic updates.
 
 Automatic updates are spread over four days, so that a faulty image does not hit all boxes on the same day. There is no
 automatic way back: if a box no longer starts after an update, someone has to go there.

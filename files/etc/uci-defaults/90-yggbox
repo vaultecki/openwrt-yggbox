@@ -1,23 +1,23 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Grundeinrichtung beim ersten Start, alles außer WLAN
+# Basic setup on first boot, everything except Wi-Fi
 
-# Eigene Werte aus local.toml bleiben, wenn später ein allgemeines Image kommt. Ein selbst
-# gebautes bringt seine eigenen mit.
+# Values from local.toml stay when a general image is installed later. A self-built image
+# brings its own.
 [ ! -f /etc/yggbox/local.image ] || cp /etc/yggbox/local.image /etc/yggbox/local.conf
 . /etc/yggbox/build.conf
 
-# sysupgrade behält alte Fassungen von allem unter /etc/config. Damit neue Regeln ankommen,
-# werden die Abschnitte von yggbox ersetzt. Alle anderen gehören dem Betreiber und bleiben.
+# sysupgrade keeps old versions of everything in /etc/config. To let new rules through, the
+# sections of yggbox are replaced. All others belong to the operator and stay.
 sed "s/@ADMIN_ADDRESS@/$ADMIN_ADDRESS/" /etc/yggbox/tor.nft.in >/etc/yggbox/tor.nft
 for s in $(uci -q show firewall | sed -n 's/^firewall\.\(ygb_[A-Za-z0-9_]*\)=.*/\1/p'); do
 	uci delete "firewall.$s"
 done
-{ cat /etc/yggbox/firewall; echo; uci -q export firewall | grep -v '^package '; } >/tmp/firewall.neu
+{ cat /etc/yggbox/firewall; echo; uci -q export firewall | grep -v '^package '; } >/tmp/firewall.new
 uci -q revert firewall
-cat /tmp/firewall.neu >/etc/config/firewall
-rm /tmp/firewall.neu
+cat /tmp/firewall.new >/etc/config/firewall
+rm /tmp/firewall.new
 
 mkdir -p /etc/tor/torrc.d
 uci set tor.conf.default=/etc/yggbox/torrc
@@ -28,13 +28,13 @@ uci add_list tor.conf.tail_include=/etc/tor/torrc.d
 	grep -v '/yggbox-' /etc/crontabs/root 2>/dev/null
 	echo '*/10 * * * * /etc/init.d/yggbox-tor-state save'
 	echo '0 2 * * * /usr/sbin/yggbox-update cron'
-} >/tmp/crontab.neu
+} >/tmp/crontab.new
 mkdir -p /etc/crontabs
-cat /tmp/crontab.neu >/etc/crontabs/root
-rm /tmp/crontab.neu
+cat /tmp/crontab.new >/etc/crontabs/root
+rm /tmp/crontab.new
 
-# Der Schlüssel entsteht auf der Box und nie im Image. Bei einem Update mit
-# übernommener Konfiguration bleibt er erhalten.
+# The key is created on the box and is never part of the image. An update that keeps the
+# configuration also keeps the key.
 key="$(uci -q get network.ygg.private_key)"
 [ -n "$key" ] || key="$(yggdrasil -genconf -json | jsonfilter -e '@.PrivateKey')"
 [ "${#key}" = 128 ] || exit 1
@@ -90,8 +90,8 @@ add_list dhcp.lan.ra_flags='other-config'
 set system.ntp.enabled='0'
 EOF
 
-# DNS für Clients macht yggbox-dns. Die Box selbst fragt den DNS des WAN, denn
-# sie muss Ygg-Peers und Zeitserver finden, bevor Tor läuft.
+# yggbox-dns handles DNS for clients. The box itself asks the DNS server of the WAN, as it
+# has to find Ygg peers and time servers before Tor is running.
 uci -q batch <<EOF
 set dhcp.@dnsmasq[0].port='0'
 set dhcp.@dnsmasq[0].localuse='0'
@@ -99,7 +99,7 @@ delete dhcp.lan.dns
 add_list dhcp.lan.dns='$ADMIN_ADDRESS'
 EOF
 
-# Was der Betreiber auf der Seite „yggbox“ einstellt, bleibt bei Updates erhalten
+# What the operator sets on the yggbox page survives updates
 [ "$(uci -q get system.@system[0].hostname)" != OpenWrt ] ||
 	uci set "system.@system[0].hostname=$HOSTNAME-$(echo "$pub" | cut -c1-6)"
 [ -n "$(uci -q get network.ygg.public_peers)" ] || uci set "network.ygg.public_peers=$PUBLIC_PEERS"
@@ -123,8 +123,8 @@ done
 set +f
 
 if [ -n "$SINGLE_PORT" ]; then
-	# Einziger Anschluss: normaler WAN-Port, dazu eine feste Adresse für die
-	# Verwaltung, wenn ein Rechner direkt am Kabel hängt.
+	# Only one port: a normal WAN port, plus a fixed address for administration when a
+	# computer is connected directly by cable.
 	wan_proto="$(uci -q get network.wan.proto)"
 	uci -q batch <<EOF
 del_list network.@device[0].ports='$SINGLE_PORT'
@@ -141,7 +141,7 @@ set network.mgmt.proto='static'
 set network.mgmt.ipaddr='192.168.74.1'
 set network.mgmt.netmask='255.255.255.0'
 set firewall.ygb_mgmt_wan=rule
-set firewall.ygb_mgmt_wan.name='Verwaltung-Einzelport'
+set firewall.ygb_mgmt_wan.name='Admin-Single-Port'
 set firewall.ygb_mgmt_wan.src='wan'
 set firewall.ygb_mgmt_wan.family='ipv4'
 set firewall.ygb_mgmt_wan.proto='tcp'

@@ -1,6 +1,6 @@
-# Der Ygg-Schlüssel steht in network. OpenWrt sichert die Datei von sich aus, aber
-# an ihr hängt die Adresse der Box, deshalb hier ausdrücklich. Geprüft in tests/update.sh.
+# The Ygg key is in network. OpenWrt saves that file by itself, but the address of the
+# box depends on it, so it is listed explicitly. Tested in tests/update.sh.
 /etc/config/network
 /etc/yggbox/tor-state
-# Abweichungen aus der local.toml, mit der das Image gebaut wurde
+# Differences from the local.toml the image was built with
 /etc/yggbox/local.conf

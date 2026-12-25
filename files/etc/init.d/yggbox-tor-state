@@ -2,15 +2,15 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Tor arbeitet im RAM, um den Flash zu schonen. Seine Einstiegsknoten (Guards)
-# soll es aber über Neustarts behalten, ständig neue schwächen die Anonymität.
-# Gesichert wird höchstens einmal am Tag, der Aufruf steht in /etc/crontabs/root.
+# Tor works in RAM to spare the flash. It should keep its entry guards across restarts
+# though, because constantly choosing new ones weakens anonymity. The state is saved
+# at most once a day, called from /etc/crontabs/root.
 
 START=49
 SAVED=/etc/yggbox/tor-state
 LIVE=/var/lib/tor/state
 EXTRA_COMMANDS="save"
-EXTRA_HELP="	save	Zustand von Tor sichern"
+EXTRA_HELP="	save	Save the state of Tor"
 
 start() {
 	[ -f "$SAVED" ] || return 0
@@ -22,5 +22,5 @@ start() {
 save() {
 	grep -q '^Guard ' "$LIVE" 2>/dev/null || return 0
 	[ -f "$SAVED" ] && [ -z "$(find "$SAVED" -mtime +0)" ] && return 0
-	cp "$LIVE" "$SAVED.neu" && mv "$SAVED.neu" "$SAVED"
+	cp "$LIVE" "$SAVED.new" && mv "$SAVED.new" "$SAVED"
 }

@@ -1,4 +1,4 @@
-# Kein echtes Gerät: liefert das Root-Dateisystem für die Tests
+# Not a real device: provides the root filesystem for the tests
 target = "x86/64"
 profile = "generic"
 test_only = true

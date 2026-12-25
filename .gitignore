@@ -1,14 +1,14 @@
-# Heruntergeladene ImageBuilder, Arbeitsdateien und fertige Images
+# Downloaded ImageBuilders, working files and finished images
 /build/
 
-# Eigene Einstellungen, z. B. SSH-Schlüssel
+# Your own settings, e.g. SSH keys
 /local.toml
 
 # Python
 __pycache__/
 *.pyc
 
-# Editoren
+# Editors
 .idea/
 .vscode/
 *.swp

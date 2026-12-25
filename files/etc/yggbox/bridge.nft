@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 ecki
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Im LAN hängen Kabel und WLAN an einer Bridge. Pakete aus dem WLAN werden hier
-# markiert, damit die Firewall ihnen die Verwaltung verweigern kann.
+# In the LAN, cable and Wi-Fi share a bridge. Packets from the Wi-Fi are marked here
+# so that the firewall can deny them access to the administration.
 table bridge yggbox
 delete table bridge yggbox
 table bridge yggbox {

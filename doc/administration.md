@@ -19,9 +19,10 @@ The password is empty after flashing. Set it first.
 
 ## The yggbox page
 
-It opens after login and is all you normally need. Its texts are in German.
+It opens after login and is all you normally need. It follows the language set in LuCI, by default
+that of the browser: English, or German through [po/de.po](../po/de.po).
 
-| Status | Settings (*Einstellungen*) |
+| Status | Settings |
 |---|---|
 | neighbours per band with signal and active path | name of the box |
 | the box's Yggdrasil address, network and Meshname | internet connection: DHCP, PPPoE, static or none |

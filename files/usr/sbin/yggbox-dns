@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 ecki
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// DNS der yggbox. Clients haben nur IPv6, deshalb gibt es nur AAAA-Antworten:
-//   name.<box>.meshname  Box fragen, deren Ygg-Adresse in <box> steckt
-//   *.onion              Tor vergibt eine virtuelle Adresse
-//   alles andere         Ygg-Adresse unverändert, sonst virtuelle Adresse von Tor
-// Nichts davon verlässt die Box am Tor-Netz oder Yggdrasil vorbei.
+// DNS of the yggbox. Clients only have IPv6, so there are only AAAA answers:
+//   name.<box>.meshname  ask the box whose Ygg address is encoded in <box>
+//   *.onion              Tor assigns a virtual address
+//   anything else        Ygg address as it is, otherwise a virtual address from Tor
+// None of this leaves the box other than through Tor or Yggdrasil.
 'use strict';
 
 import * as fs from 'fs';
@@ -14,12 +14,12 @@ import * as socket from 'socket';
 import * as uloop from 'uloop';
 import * as ubus from 'ubus';
 
-const LISTEN = ARGV[0];                     // Adresse der Box im LAN
+const LISTEN = ARGV[0];                     // address of the box in the LAN
 const LAN = ARGV[1] ?? 'br-lan';
-const MAX_NAMES = +(ARGV[2] ?? 4096);       // Obergrenze für Zuordnungen in Tor
+const MAX_NAMES = +(ARGV[2] ?? 4096);       // limit for mappings in Tor
 const TOR_DNS = { family: socket.AF_INET, address: '127.0.0.1', port: 9053 };
 const TOR_CONTROL = '/var/lib/tor/control';
-const MDNS_PORT = 5354;                     // eigener Port, siehe Firewall-Regel LAN-mDNS
+const MDNS_PORT = 5354;                     // separate port, see firewall rule LAN-mDNS
 const MAX_INFLIGHT = 200;
 const TTL = 60, RECHECK = 600;
 const AAAA = 28;
@@ -27,16 +27,16 @@ const NOERROR = 0, SERVFAIL = 2, NXDOMAIN = 3, REFUSED = 5;
 const UDP6 = [ socket.AF_INET6, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC ];
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
-// Endungen, die nie ins öffentliche DNS gehören. arpa enthält ipv4only.arpa: Eine
-// Antwort darauf würde Clients ein NAT64 vortäuschen. use-application-dns.net
-// bittet Firefox, sein eigenes DNS über HTTPS nicht einzuschalten.
+// Suffixes that never belong in public DNS. arpa includes ipv4only.arpa: an answer
+// to it would make clients believe in a NAT64. use-application-dns.net asks Firefox
+// not to switch on its own DNS over HTTPS.
 const BLOCKED = { local: 1, localhost: 1, arpa: 1, test: 1, invalid: 1, lan: 1, internal: 1 };
 
-let own = null;         // eigene Ygg-Adresse als 16 Bytes
+let own = null;         // own Ygg address as 16 bytes
 let inflight = 0;
-let waiting = {};       // name -> wartende Rückrufe
-let names = {};         // name -> { addr, checked }, älteste Benutzung zuerst
-let keep = {};          // Referenzen auf Sockets, damit sie nicht aufgeräumt werden
+let waiting = {};       // name -> waiting callbacks
+let names = {};         // name -> { addr, checked }, least recently used first
+let keep = {};          // references to sockets, so that they are not garbage collected
 
 function log(msg) { warn(`${msg}\n`); }
 function u16(s, i) { return ord(s, i) * 256 + ord(s, i + 1); }
@@ -47,9 +47,9 @@ function is_ygg(a) { return (a[0] & 0xfe) == 2; }
 function pack(a) { return join('', map(a, (b) => chr(b))); }
 function unpack(s, i) { let a = []; for (let n = 0; n < 16; n++) push(a, ord(s, i + n)); return a; }
 
-// Nur Kleinbuchstaben, Ziffern, "-", "_" und Punkte zwischen nichtleeren Teilen.
-// Kein regulärer Ausdruck: ^ und $ gelten in ucode je Zeile, ein Zeilenumbruch käme
-// durch und könnte Befehle in Tors Kontrollverbindung schmuggeln.
+// Only lower-case letters, digits, "-", "_" and dots between non-empty parts.
+// No regular expression: ^ and $ match per line in ucode, so a line break would get
+// through and could smuggle commands into Tor's control connection.
 function valid_name(name) {
 	if (!length(name) || length(name) > 253)
 		return false;
@@ -96,9 +96,9 @@ function b32encode(a) {
 	return out + substr(B32, (val << (5 - bits)) & 31, 1);
 }
 
-// --- DNS-Pakete ---------------------------------------------------------------
+// --- DNS packets --------------------------------------------------------------
 
-// Liefert [ name, Position danach ] oder null
+// Returns [ name, position after it ] or null
 function read_name(msg, pos) {
 	let labels = [], end = null, jumps = 0;
 	while (true) {
@@ -146,7 +146,7 @@ function build_reply(q, rcode, addrs, authoritative) {
 	return out;
 }
 
-// Liefert { id, rcode, addrs }: AAAA-Einträge, auf Wunsch nur zu einem Namen
+// Returns { id, rcode, addrs }: AAAA records, optionally for one name only
 function parse_reply(msg, only) {
 	if (length(msg) < 12 || !(ord(msg, 2) & 0x80))
 		return null;
@@ -172,7 +172,7 @@ function parse_reply(msg, only) {
 	return { id: u16(msg, 0), rcode: ord(msg, 3) & 15, addrs };
 }
 
-// Eine Anfrage an einen DNS-Server. cb(antwort) oder cb(null) bei Zeitüberschreitung
+// One query to a DNS server. cb(reply), or cb(null) on timeout
 function ask(server, name, timeout, cb) {
 	let s = socket.create(server.family, UDP6[1]);
 	let id = random16(), msg = build_query(id, name, AAAA, 0x0100);
@@ -216,7 +216,7 @@ function control_close() {
 	control.h?.delete();
 	control.sock?.close();
 	control = { sock: null, queue: [], buf: '' };
-	names = {};         // Tor hat seine Zuordnungen mit dem Neustart vergessen
+	names = {};         // Tor forgot its mappings when it restarted
 	for (let cb in q)
 		cb(null);
 }
@@ -241,7 +241,7 @@ function control_send(line, cb) {
 				next?.(reply);
 			}
 		}, uloop.ULOOP_READ);
-		push(control.queue, (r) => { if (r != '250 OK') log(`Tor-Anmeldung: ${r}`); });
+		push(control.queue, (r) => { if (r != '250 OK') log(`Tor login: ${r}`); });
 		s.send('AUTHENTICATE\r\n');
 	}
 	push(control.queue, cb);
@@ -249,7 +249,7 @@ function control_send(line, cb) {
 		control_close();
 }
 
-// Virtuelle Adresse für einen Namen. Beim Verbinden setzt Tor den Namen wieder ein.
+// Virtual address for a name. Tor puts the name back in when connecting.
 function virtual(name, cb) {
 	let e = names[name];
 	if (e) {
@@ -277,7 +277,7 @@ function virtual(name, cb) {
 function resolve_public(name, cb) {
 	let e = names[name];
 	if (e && time() - e.checked < RECHECK) {
-		delete names[name];     // ans Ende stellen: zuletzt benutzt
+		delete names[name];     // move to the end: most recently used
 		names[name] = e;
 		return cb(NOERROR, [ e.addr ]);
 	}
@@ -293,7 +293,7 @@ function resolve_public(name, cb) {
 	});
 }
 
-// --- Namen im Ygg-Netz ------------------------------------------------------------
+// --- Names in the Ygg network --------------------------------------------------
 
 let mdns = { sock: null, jobs: {} };
 
@@ -318,7 +318,7 @@ function mdns_receive() {
 	let data = mdns.sock.recv(9000);
 	let job = length(data) > 12 ? mdns.jobs[u16(data, 0)] : null;
 	let r = job ? parse_reply(data, job.name) : null;
-	// nur Adressen aus dem eigenen /64, sonst könnte ein Client beliebige Ziele melden
+	// only addresses from the own /64, otherwise a client could report any target
 	let prefix = [ 3, ...slice(own ?? [], 1, 8) ];
 	let addrs = filter(r?.addrs ?? [], (a) => own && join('.', slice(a, 0, 8)) == join('.', prefix));
 	if (length(addrs))
@@ -348,7 +348,7 @@ function resolve_meshname(name, cb) {
 	});
 }
 
-// --- Anfragen ---------------------------------------------------------------------
+// --- Queries ----------------------------------------------------------------------
 
 function resolve(name, cb) {
 	if (!valid_name(name) || index(name, '.') < 0)
@@ -387,13 +387,13 @@ function serve(sock, handler) {
 }
 
 function lan_query(q, reply) {
-	// Kein IPv4, kein HTTPS-Eintrag: leere Antwort, der Client nimmt AAAA
+	// No IPv4, no HTTPS record: empty answer, the client uses AAAA
 	if (q.type != AAAA)
 		return reply(NOERROR, []);
 	resolve(q.name, reply);
 }
 
-// Aus dem Ygg-Netz beantwortet die Box nur Fragen nach ihren eigenen Namen
+// From the Ygg network, the box only answers questions about its own names
 function ygg_query(q, reply) {
 	let zone = `${b32encode(own)}.meshname`;
 	if (q.name != zone && substr(q.name, -length(zone) - 1) != `.${zone}`)
@@ -412,7 +412,7 @@ function open_socket(address, port) {
 	return null;
 }
 
-// Adressen tauchen erst nach und nach auf, deshalb regelmäßig nachsehen
+// Addresses appear one by one, so keep checking
 let setup;
 setup = uloop.timer(1, () => {
 	let s;
@@ -430,7 +430,7 @@ setup = uloop.timer(1, () => {
 	}
 	if (own && !keep.ygg && (s = open_socket(arrtoip(own), 53))) {
 		keep.ygg = [ s, serve(s, ygg_query) ];
-		log(`eigene Namen: *.${b32encode(own)}.meshname`);
+		log(`own names: *.${b32encode(own)}.meshname`);
 	}
 	if (!keep.lan || !keep.ygg || !mdns.sock)
 		setup.set(2000);
