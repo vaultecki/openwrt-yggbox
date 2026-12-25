@@ -147,6 +147,21 @@ def hold(server, count, *sources):
     print(n)
 
 
+def raw(kind, *args):
+    """Sends a forged router advertisement or neighbour advertisement from eth0."""
+    s = socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6)
+    s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 255)
+    mac = bytes.fromhex(open("/sys/class/net/eth0/address").read().strip().replace(":", ""))
+    if kind == "ra":
+        prefix = struct.pack(">BBBBIII", 3, 4, 64, 0xc0, 3600, 3600, 0) + ipaddress.ip_address(args[0]).packed
+        msg = struct.pack(">BBHBBHII", 134, 0, 0, 64, 0, 1800, 0, 0) + prefix + b"\1\1" + mac
+    else:
+        msg = struct.pack(">BBHI", 136, 0, 0, 0x20000000) + ipaddress.ip_address(args[0]).packed + b"\2\1" + mac
+    for _ in range(3):
+        s.sendto(msg, ("ff02::1", 0, 0, socket.if_nametoindex("eth0")))
+        time.sleep(0.2)
+
+
 def transparent(path):
     """Accepts connections redirected by nft and passes them on through connect_proxy."""
     def handle(c):
@@ -222,4 +237,4 @@ def connect(server, target):
     print(s.recv(100).split(b"\r\n")[0].decode())
 
 
-{"flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])
+{"raw": raw, "flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])

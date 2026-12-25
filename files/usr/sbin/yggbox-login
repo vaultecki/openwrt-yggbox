@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# While root has no password, LuCI only offers the page for setting one. Runs on first boot,
+# after updates and when that page is used. Leaves other logins and custom rights alone.
+login='rpcd.@login[0]'
+[ "$(uci -q get "$login.username")" = root ] || exit 0
+rights="$(uci -q get "$login.read")"
+if grep -q '^root::' /etc/shadow; then
+	[ "$rights" = '*' ] || exit 0
+	read='luci-base unauthenticated yggbox-setup' write=yggbox-setup locked=1
+else
+	case " $rights " in *' yggbox-setup '*) ;; *) exit 0;; esac
+	read='*' write='*' locked=0
+fi
+set -f
+uci delete "$login.read"
+uci -q delete "$login.write"
+for r in $read; do uci add_list "$login.read=$r"; done
+uci add_list "$login.write=$write"
+uci set "yggbox.main.locked=$locked"
+uci commit rpcd
+uci commit yggbox
+# LuCI caches which menu entries apply
+rm -f /tmp/luci-indexcache*

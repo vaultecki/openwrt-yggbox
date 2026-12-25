@@ -328,3 +328,39 @@ msgstr "Installiere Version %s, die Box startet neu"
 
 msgid "The installation failed"
 msgstr "Installation fehlgeschlagen"
+
+msgid "Clock"
+msgstr "Uhr"
+
+msgid "fits the Tor directory"
+msgstr "passt zum Tor-Verzeichnis"
+
+msgid "not checked yet"
+msgstr "noch nicht geprüft"
+
+msgid "yggbox: set the first password"
+msgstr "yggbox: erstes Passwort setzen"
+
+msgid "Set a password"
+msgstr "Passwort setzen"
+
+msgid "This box has no password yet. Set one to use the administration. It also applies to SSH. Afterwards, log in with it."
+msgstr "Diese Box hat noch kein Passwort. Lege eins fest, um die Verwaltung zu benutzen. Es gilt auch für SSH. Danach meldest du dich damit an."
+
+msgid "New password"
+msgstr "Neues Passwort"
+
+msgid "Repeat"
+msgstr "Wiederholen"
+
+msgid "Save password"
+msgstr "Passwort speichern"
+
+msgid "The password needs at least 8 characters"
+msgstr "Das Passwort braucht mindestens 8 Zeichen"
+
+msgid "The passwords do not match"
+msgstr "Die Passwörter stimmen nicht überein"
+
+msgid "The password could not be saved"
+msgstr "Das Passwort ließ sich nicht speichern"

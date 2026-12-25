@@ -23,11 +23,9 @@ available.
 
 - pass the milestones on hardware
 - create the signing key and enter it in `yggbox.toml`
-- switch off `iperf` once the mesh test is done
 - check the channel choice against the current rules, see [radio](radio.md)
 
 ## Open questions
 
 - Readable names through ALFIS? Suggestion: later, after measuring how much RAM it needs.
-- Can a box detect a wrong time from malicious boxes, for example by comparing it with the Tor directory?
 - Upgrading single packages with `apk` can overwrite our modified Yggdrasil script. Should yggbox prevent that?

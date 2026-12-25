@@ -30,9 +30,9 @@ ssh_keys = [
 #[yggdrasil]
 #public_peers = false
 
-# Close the iperf3 port for others in the Yggdrasil network:
+# For the mesh test: open the iperf3 port to the whole Yggdrasil network:
 #[test]
-#iperf = false
+#iperf = true
 
 # Do not share your internet connection for other boxes' Tor access:
 #[tor]

@@ -29,7 +29,19 @@ gateway works before the time is set.
 Clients always get the time from their box. It announces itself by DHCPv6, and queries to other time servers end up at
 the box as well.
 
-A malicious box can hand out a wrong time, see the [trust model](trust-model.md).
+A malicious box can hand out a wrong time. The box therefore checks it against Tor's directory (the consensus). It is
+signed by Tor's directory authorities and dated, so a neighbour can hold it back but not forge it. Tor accepts it even
+with a wrong clock; measured were 30 days behind and 2 days ahead.
+
+- Without internet access, the box starts with its own clock. After power-up it shows roughly the time of the last file
+  change. If Tor gets no directory within 30 seconds, the times of the known gateways are tried one after another, in
+  the end the time at which Tor last worked.
+- As soon as there is a directory, it decides: a wrong clock is corrected, and boxes whose time does not fit are no
+  longer used as time servers. They can still serve as gateways.
+- The clock is only turned back while Tor does not work, because a single relay could send an old directory.
+
+This also helps boxes whose internet connection blocks NTP. After a correction the clock can be up to about three hours
+behind, until an honest time server sets it exactly.
 
 ## Checking
 

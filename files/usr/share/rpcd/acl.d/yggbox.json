@@ -1,4 +1,10 @@
 {
+	"yggbox-setup": {
+		"description": "yggbox: set the first password",
+		"write": {
+			"ubus": { "yggbox": [ "setup" ] }
+		}
+	},
 	"yggbox": {
 		"description": "yggbox: status and settings",
 		"read": {

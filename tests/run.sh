@@ -5,6 +5,7 @@
 # Tests peering, blocking and radio failure. Setup and limits: tests/lib.sh
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
+H="$(dirname "$(readlink -f "$0")")/helper.py"
 ip netns exec cb python3 -m http.server --bind :: 8000 >/dev/null 2>&1 &
 ip netns exec inet python3 -m http.server --bind :: 8000 >/dev/null 2>&1 &
 sleep 1
@@ -42,9 +43,27 @@ check "cross-check: without firewall the WAN would reach the client" ip netns ex
 in_box a fw4 restart >/dev/null 2>&1
 deny "blocked again after restarting the firewall" C ca "http://[2001:db8::1]:8000/"
 check "forwarding is on (blocking tests are meaningful)" sh -c "! grep -q 'forwarding is off' $T/a.log"
+# A client on the same LAN poses as the router
+router="$(ip -n ca -6 route show default | grep -oP 'via \K\S+' | head -n1)"
+forge() {
+	ip netns exec ca ping -6 -c1 -W1 "$router%eth0" >/dev/null 2>&1
+	ip netns exec wlan python3 "$H" raw ra 2001:db8:bad::; ip netns exec wlan python3 "$H" raw na "$router"
+}
+fooled() { ip -n ca -6 addr show dev eth0 | grep -q 2001:db8:bad:; }
+hijacked() { ip -n ca -6 neigh show "$router" | grep -q "$(ip netns exec wlan cat /sys/class/net/eth0/address)"; }
+forge
+deny "forged router advertisement does not reach other clients" fooled
+deny "client cannot take over the address of the box" hijacked
+ip netns exec a nft flush chain bridge yggbox forward
+forge
+check "cross-check: without the filter the advertisement would arrive" fooled
+check "cross-check: without the filter the address would be taken over" hijacked
+ip -n ca -6 route del default via "$(ip -n wlan -6 addr show dev eth0 scope link | grep -oP 'inet6 \K[^/]+')" 2>/dev/null
+ip -n ca -6 neigh flush dev eth0
+in_box a fw4 restart >/dev/null 2>&1
+
 # Limits per node, whatever address it uses. a is asked for its own name, which it answers at once
 # (4 kbytes at once are at most 77 queries of 53 bytes, plus what is refilled meanwhile)
-H="$(dirname "$(readlink -f "$0")")/helper.py"
 BOXA="$(in_box a ip -6 addr show dev ygg | grep -oP 'inet6 \K2[0-9a-f]{2}:[0-9a-f:]+' | head -n1)"
 ZONE="$(python3 -c 'import base64,ipaddress,sys;print(base64.b32encode(ipaddress.ip_address(sys.argv[1]).packed).decode().rstrip("=").lower())' "$BOXA").meshname"
 B2="$(python3 -c 'import ipaddress,sys;print(ipaddress.ip_address(sys.argv[1])+1)' "$B")"

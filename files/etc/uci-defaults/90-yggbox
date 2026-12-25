@@ -161,4 +161,5 @@ set firewall.ygb_test_iperf.target='ACCEPT'
 EOF
 fi
 uci commit
+/usr/sbin/yggbox-login
 exit 0

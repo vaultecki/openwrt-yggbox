@@ -15,7 +15,8 @@ LuCI and SSH are available by cable only, not from the Wi-Fi and not from the Yg
 With a direct connection to a single-port box, give the computer an address such as `192.168.74.2/24` yourself; the box
 does not hand out any there. The home network of such a box can reach its administration too.
 
-The password is empty after flashing. Set it first.
+The password is empty after flashing. Until you set one, LuCI offers nothing but the page for doing so. Set it right
+away: before that, anyone with a cable can. SSH also accepts the empty password until then, by cable only.
 
 ## The yggbox page
 
@@ -26,7 +27,7 @@ that of the browser: English, or German through [po/de.po](../po/de.po).
 |---|---|
 | neighbours per band with signal and active path | name of the box |
 | the box's Yggdrasil address, network and Meshname | internet connection: DHCP, PPPoE, static or none |
-| Tor: ready or not, path in use, known gateways | public Yggdrasil peers on/off |
+| Tor: ready or not, path in use, clock checked or not, known gateways | public Yggdrasil peers on/off |
 | radio: channel, radar block, wrong channel | share Tor access on/off |
 | version, search for and install updates | automatic updates on/off |
 | RAM, uptime | transmit power |

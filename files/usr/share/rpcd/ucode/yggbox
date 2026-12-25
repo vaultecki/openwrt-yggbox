@@ -140,7 +140,19 @@ function update(what) {
 	return () => ({ result: system(`/usr/sbin/yggbox-update ${what} </dev/null >/dev/null 2>&1 &`) == 0 });
 }
 
+// Sets the first password, never replaces one. Returns whether there is a password now.
+function setup(request) {
+	let p = request.args.password, empty = () => !!match(fs.readfile('/etc/shadow') ?? '', /^root::/);
+	if (empty() && length(p) >= 8 && length(p) <= 128 && !match(p, /[[:cntrl:]]/)) {
+		let q = "'" + replace(p, "'", "'\\''") + "'";
+		system(`(echo ${q}; sleep 1; echo ${q}) | /bin/busybox passwd root >/dev/null 2>&1`);
+	}
+	system('/usr/sbin/yggbox-login');
+	return { result: !empty() };
+}
+
 return { yggbox: {
+	setup: { args: { password: '' }, call: setup },
 	status: { call: status },
 	update_check: { call: update('check') },
 	update_install: { call: update('install') }

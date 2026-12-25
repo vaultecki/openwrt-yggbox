@@ -109,6 +109,7 @@ function render(s) {
 	const tor = [
 		[ _('State'), torState(t) ],
 		[ _('Path'), torPath(t) ],
+		[ _('Clock'), t?.clock_proven ? _('fits the Tor directory') : _('not checked yet') ],
 		[ _('Gateway for other boxes'), t?.serving ? _('offered, %d connections').format(t.connections) : _('not offered') ]
 	];
 	return [

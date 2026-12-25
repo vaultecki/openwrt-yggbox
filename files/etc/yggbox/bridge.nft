@@ -3,11 +3,36 @@
 
 # In the LAN, cable and Wi-Fi share a bridge. Packets from the Wi-Fi are marked here
 # so that the firewall can deny them access to the administration.
+#
+# The forward chain sees traffic between clients, also within one Wi-Fi (see
+# 91-yggbox-wlan). No client may pose as the router: no router advertisements, redirects
+# or DHCP replies, and no neighbour discovery for the addresses of the box. The box's own
+# messages teach the set "box" these addresses. Hop limit 255 proves that they were not
+# routed. Clients can still pose as each other.
+# Reloading only replaces the rules, the set keeps what it has learned.
 table bridge yggbox
-delete table bridge yggbox
+flush table bridge yggbox
 table bridge yggbox {
+	set box {
+		type ipv6_addr
+		size 64
+		flags dynamic
+	}
 	chain input {
 		type filter hook input priority 0; policy accept;
 		iifname { "ap5g", "ap2g" } meta mark set 0x79670000
+	}
+	chain output {
+		type filter hook output priority 0; policy accept;
+		ip6 hoplimit 255 icmpv6 type nd-router-advert add @box { ip6 saddr }
+		ip6 hoplimit 255 icmpv6 type nd-neighbor-advert add @box { icmpv6 taddr }
+	}
+	chain forward {
+		type filter hook forward priority 0; policy accept;
+		icmpv6 type { nd-router-advert, nd-redirect } drop
+		udp sport 547 udp dport 546 drop
+		udp sport 67 udp dport 68 drop
+		ip6 saddr @box drop
+		icmpv6 type nd-neighbor-advert icmpv6 taddr @box drop
 	}
 }

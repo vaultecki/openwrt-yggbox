@@ -14,5 +14,11 @@
 		"title": "Settings",
 		"order": 2,
 		"action": { "type": "view", "path": "yggbox/settings" }
+	},
+	"admin/yggbox-setup": {
+		"title": "Set a password",
+		"order": 1,
+		"action": { "type": "view", "path": "yggbox/setup" },
+		"depends": { "acl": [ "yggbox-setup" ], "uci": { "yggbox": { "main": { "locked": "1" } } } }
 	}
 }

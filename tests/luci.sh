@@ -24,14 +24,45 @@ chmod +x "$T/a/usr/sbin/iw"; echo available >"$T/a/tmp/dfs"
 # No procd here, so start by hand
 in_box a yggbox-gate 1 >/dev/null 2>&1 &
 sleep 3
+# LuCI needs the ubus object "system", which procd normally provides
+cat >"$T/a/tmp/system.uc" <<'S'
+import * as ubus from 'ubus'; import * as uloop from 'uloop';
+uloop.init();
+let c = ubus.connect();
+let o = c.publish('system', {
+	board: { call: () => ({ hostname: 'yggbox-test', model: 'Test', board_name: 'test', kernel: '6', system: 'x86',
+		release: { distribution: 'OpenWrt', version: '25.12.7', revision: '', target: 'x86/64', description: 'OpenWrt 25.12.7' } }) },
+	info: { call: () => ({ uptime: 100, localtime: time(), load: [ 0, 0, 0 ], memory: {} }) }
+});
+uloop.run();
+S
+in_box a ucode /tmp/system.uc &
 rpc() { # session object method [arguments]
 	ip netns exec ca curl -gsm 10 "http://[$ADM]/ubus" \
 		-d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"call\",\"params\":[\"$1\",\"$2\",\"$3\",${4:-{\}}]}"
 }
 NONE=00000000000000000000000000000000
-# The password is empty, as it is by default
-SID="$(rpc $NONE session login '{"username":"root","password":""}' | grep -oE '"ubus_rpc_session": ?"[0-9a-f]+' | grep -oE '[0-9a-f]{32}')"
-check "login" [ -n "$SID" ]
+login() { rpc $NONE session login "{\"username\":\"root\",\"password\":\"$1\"}" | grep -oE '"ubus_rpc_session": ?"[0-9a-f]+' | grep -oE '[0-9a-f]{32}'; }
+refused='Access denied|"result":\[6\]'
+# The password is empty, as it is by default: only setting one is possible
+SID="$(login '')"
+check "login without a password" [ -n "$SID" ]
+is "then no status" "$refused" rpc "$SID" yggbox status
+is "no settings" "$refused" rpc "$SID" uci set '{"config":"system","section":"ntp","values":{"enabled":"0"}}'
+is "no other LuCI functions" "$refused" rpc "$SID" luci setPassword '{"username":"root","password":"x"}'
+page() { # password; what LuCI shows after logging in with the form
+	rm -f "$T/jar"
+	ip netns exec ca curl -gsLm 15 -c "$T/jar" -b "$T/jar" --data-urlencode luci_username=root --data-urlencode "luci_password=$1" \
+		"http://[$ADM]/cgi-bin/luci/"
+}
+is "LuCI opens the page for setting one" 'yggbox/setup' page ''
+is "too short a password is refused" '"result":false' rpc "$SID" yggbox setup '{"password":"short"}'
+is "password is set" '"result":true' rpc "$SID" yggbox setup '{"password":"it'"'"'s $(secret)"}'
+check "empty password no longer works" [ -z "$(login '')" ]
+is "it cannot be replaced this way" '"result":true' rpc "$SID" yggbox setup '{"password":"another one"}'
+SID="$(login 'it'"'"'s $(secret)')"
+check "login with the new password, special characters included" [ -n "$SID" ]
+is "LuCI now opens the status page" 'yggbox/status' page 'it'"'"'s $(secret)'
 is "status refused without login" 'Access denied|"result":\[6\]' rpc $NONE yggbox status
 get() { rpc "$SID" yggbox status | python3 -c 'import json,sys
 s=json.load(sys.stdin)["result"][1]; print(eval(sys.argv[1]))' "$1"; }
@@ -70,7 +101,7 @@ import json, pathlib, re, render
 files = pathlib.Path("files")
 used = {json.loads(f'"{t}"') for js in (files / "www").rglob("*.js") for t in re.findall(r"\b_\('([^']*)'\)", js.read_text())}
 used |= {e["title"] for e in json.load(open(files / "usr/share/luci/menu.d/yggbox.json")).values()} - {"yggbox"}
-used |= {json.load(open(files / "usr/share/rpcd/acl.d/yggbox.json"))["yggbox"]["description"]}
+used |= {e["description"] for e in json.load(open(files / "usr/share/rpcd/acl.d/yggbox.json")).values()}
 used |= set(re.findall(r'(?:status [a-z]+|fail) "([^"$]+)"', (files / "usr/sbin/yggbox-update").read_text()))
 for lang, known in render.translations().items():
     form = lambda t: re.findall(r"%.", t)
@@ -82,22 +113,12 @@ is "every text is translated" '^de missing \[\] unused \[\] placeholders \[\]$' 
 # Second run of the first-boot setup, as after an update
 in_box a sh -c 'uci set system.@system[0].hostname=mybox; uci set yggbox.main.share_tor=0; uci commit; cd /etc/uci-defaults; (. ./90-yggbox)'
 is "settings survive an update" '^mybox 0 0$' in_box a sh -c 'echo $(uci get system.@system[0].hostname) $(uci get yggbox.main.share_tor) $(uci get network.ygg.public_peers)'
+is "an update does not lock LuCI again" 'yggbox/status' page 'it'"'"'s $(secret)'
 if [ -n "${BROWSER:-}" ]; then
 	echo available >"$T/a/tmp/dfs"
-	# LuCI needs the ubus object "system", which procd normally provides
-	cat >"$T/a/tmp/system.uc" <<'S'
-import * as ubus from 'ubus'; import * as uloop from 'uloop';
-uloop.init();
-let c = ubus.connect();
-let o = c.publish('system', {
-	board: { call: () => ({ hostname: 'yggbox-test', model: 'Test', board_name: 'test', kernel: '6', system: 'x86',
-		release: { distribution: 'OpenWrt', version: '25.12.7', revision: '', target: 'x86/64', description: 'OpenWrt 25.12.7' } }) },
-	info: { call: () => ({ uptime: 100, localtime: time(), load: [ 0, 0, 0 ], memory: {} }) }
-});
-uloop.run();
-S
-	in_box a ucode /tmp/system.uc &
 	in_box a sh -c '. /etc/uci-defaults/luci-i18n-base-de'
+	# Show the first login, with an empty password
+	in_box a sh -c "sed -i 's/^root:[^:]*/root:/' /etc/shadow; yggbox-login"
 	echo '{ "state": "available", "message": "Version %s is available", "version": "9.9.9", "available": "9.9.9", "time": 1798227471 }' >"$T/a/tmp/yggbox/update.json"
 	echo "Browser access: $BROWSER"
 	ip netns exec ca python3 "$(dirname "$(readlink -f "$0")")/helper.py" web "$BROWSER" "$ADM" 80

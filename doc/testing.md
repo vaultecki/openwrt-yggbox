@@ -16,11 +16,12 @@ there need no rebuild. Everything else comes from the image.
 
 | Suite | Checks | Internet |
 |---|---|---|
-| `tests/run.sh` | peering over both meshes, reachability between clients, all blocked paths including from the WAN, rate limits, failure of the 5 GHz mesh | no |
+| `tests/run.sh` | peering over both meshes, reachability between clients, all blocked paths including from the WAN, rate limits, a client posing as the router, failure of the 5 GHz mesh | no |
 | `tests/tor.sh` | resolver, `.meshname`, `.onion`, browsing through Tor, no leaks at the WAN port | yes |
 | `tests/gate.sh` | four boxes in a chain, only the outer two with internet: finding gateways, the proxy's limits, time, a broken proxy, a box that disappears | yes |
 | `tests/gate.sh uplink` | the same, but at the end a box loses its internet connection instead | yes |
-| `tests/luci.sh` | status service, permissions, switching public peers, settings surviving an update, complete translation | no |
+| `tests/gate.sh clock` | the outer box hands out a wrong time; wrong clocks are detected and corrected. Needs `gcc` | yes |
+| `tests/luci.sh` | setting the first password, status service, permissions, switching public peers, settings surviving an update, complete translation | no |
 | `tests/update.sh` | key and address survive an update, new rules replace old ones, wrong signatures, images and versions are rejected, the nightly run | no |
 
 Each line of the output starts with `ok` or `FAIL`, and the exit code is 0 if everything passed. Many

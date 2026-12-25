@@ -45,7 +45,7 @@ address = "fd79:6762:6f78::1"   # fixed LAN address of the box, works without Yg
 ssh_keys = []                   # best set in local.toml
 
 [test]
-iperf = true           # iperf3 reachable from the Yggdrasil network; for the mesh test only
+iperf = false          # true: iperf3 reachable from the whole Yggdrasil network; for the mesh test only
 
 [openwrt]
 version = "25.12.7"

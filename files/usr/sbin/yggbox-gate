@@ -11,6 +11,10 @@
 //
 // Neighbours can lie. In the end, all that counts is whether Tor really gets
 // connections through a gateway. If not, the next one gets its turn after a short time.
+//
+// The same goes for their time. Tor's directory (the consensus) is signed and dated, and
+// Tor accepts it even with a wrong clock. A box that hands out a time that does not fit is
+// ignored. If the clock is so wrong that no consensus arrives, other times are tried.
 'use strict';
 
 import * as fs from 'fs';
@@ -24,6 +28,7 @@ const PORT_INFO = 9054, PORT_PROXY = 9055;
 const TOR_CONTROL = '/var/lib/tor/control';
 const YGG_ADMIN = '/tmp/yggdrasil/ygg.sock';
 const DIR = '/tmp/yggbox';
+const SAME = 3600, DAY = 86400;         // times that far apart count as equal; tolerance of Tor
 const TICK = 5000;
 const MAX_AGE = 180, MAX_HOPS = 8, MAX_KNOWN = 32, MAX_SEND = 8;
 const MAX_CONNS = 100, MAX_PER_BOX = 12, CHUNK = 32768;
@@ -36,10 +41,14 @@ let neighbours = {};                    // address -> true
 let known = {};                         // gateway -> { hops, seen, via }
 let bad = {};                           // gateway -> blocked until
 let current = null;                     // 'direct', address or null
+let idle = false;                       // Tor's network is switched off, there is no way out
 let since = 0, good = 0, alive = 0, progress = 0;   // times for the current gateway
 let bytes_in = 0, bytes_out = 0;        // Tor's counters when something last arrived
 let relays = null, relays_at = 0;
 let info = null, proxy = null;          // sockets with their handles
+let proof = null;                       // { valid, at, fresh }: date of the consensus, when we saw it
+let offers = {}, asked = {}, clock_s;   // time servers: address -> their clock minus now()
+let pick = null, tried = [];            // time in use while there is no proof, times that failed
 let conns = 0, per_box = {}, open = {}, next_id = 0;
 
 function log(msg) { warn(`${msg}\n`); }
@@ -50,6 +59,10 @@ function mkaddr(address, port) { return { family: socket.AF_INET6, address, port
 function ygg(s) {
 	let a = type(s) == 'string' ? iptoarr(s) : null;
 	return length(a) == 16 && a[0] == 2 ? arrtoip(a) : null;
+}
+
+function by_distance() {
+	return sort(keys(known), (a, b) => known[a].hops - known[b].hops || (a < b ? -1 : 1));
 }
 
 function serving() {
@@ -67,6 +80,7 @@ function tor_close() {
 	tor = { sock: null, queue: [], buf: '', base: '' };
 	current = null;                     // a new Tor process does not know the gateway any more
 	good = 0;
+	idle = false;
 	for (let job in q)
 		job.cb(null);
 }
@@ -80,8 +94,16 @@ function tor_send(line, cb, each) {
 		tor_close();
 }
 
+let read_consensus, open_socket;        // defined below
+let last_ntp = null;
+
 function tor_line(line) {
 	let job = tor.queue[0];
+	if (!job?.data && substr(line, 0, 4) == '650 ') {
+		if (index(line, ' CONSENSUS_ARRIVED') > 0)
+			read_consensus(true);
+		return;
+	}
 	if (!job)
 		return;
 	if (job.data && line == '.') {
@@ -118,6 +140,7 @@ function tor_connect() {
 			tor_line(l);
 	}, uloop.ULOOP_READ);
 	tor_send('AUTHENTICATE', () => {});
+	tor_send('SETEVENTS STATUS_CLIENT', () => {});
 	// A proxy from the operator's torrc still applies to the direct connection
 	tor_send('GETCONF HTTPSProxy', (lines) => {
 		let m = match(lines?.[0] ?? '', /^250 HTTPSProxy=(.+)$/);
@@ -137,8 +160,108 @@ function use(gate) {
 	log(gate == 'direct' ? 'Tor directly through the own connection'
 	                     : `Tor through ${gate}, hops: ${known[gate]?.hops}`);
 	current = gate;
+	idle = false;
 	since = alive = now();
 	good = progress = 0;
+}
+
+// --- Time -------------------------------------------------------------------------
+
+// Fresh means just downloaded, not read from an old file. Then it is about as old as it says.
+read_consensus = function(fresh) {
+	tor_send('GETINFO consensus/valid-after', (lines) => {
+		let m = match(lines?.[0] ?? '', /=([0-9]+)-([0-9]+)-([0-9]+) ([0-9]+):([0-9]+):([0-9]+)$/);
+		let valid = m ? timegm({ year: +m[1], mon: +m[2], mday: +m[3], hour: +m[4], min: +m[5], sec: +m[6] }) : 0;
+		if (valid && (!proof || valid > proof.valid || (fresh && valid == proof.valid && !proof.fresh)))
+			proof = { valid, at: now(), fresh };
+	});
+};
+
+function set_clock(t, why) {
+	let back = t < time() - SAME;
+	log(`Setting the clock, ${why}`);
+	system([ 'date', '-u', '-s', `@${int(t)}` ]);
+	last_ntp = null;
+	// Tor plans its next attempts by the clock. After turning it back they would be far in the
+	// future, and only a restart helps. Otherwise it is enough to begin again.
+	if (back) {
+		system('/etc/init.d/tor restart </dev/null >/dev/null 2>&1');
+		tor_close();
+	}
+	else if (current)
+		use(current);
+}
+
+// Could it be t now, according to the consensus?
+function too_early(t) { return t < proof.valid - 300; }
+function too_late(t) { return proof.fresh && t > proof.valid + now() - proof.at + DAY; }
+
+function check_clock() {
+	read_consensus(false);
+	if (!proof)
+		return;
+	let t = time(), real = proof.valid + (proof.fresh ? now() - proof.at : 0);
+	// Turning it back only if Tor does not work: a relay may have sent an old consensus
+	if (too_early(t) || (!good && too_late(t) && now() - since > 10))
+		set_clock(real, 'it does not fit the Tor directory');
+}
+
+function near(a, b) { return a - b < SAME && b - a < SAME; }
+
+// Time servers to use, nearest first
+function clocks() {
+	let all = filter(by_distance(), (a) => offers[a] != null);
+	if (proof)
+		all = filter(all, (a) => !too_early(offers[a] + now()) && !too_late(offers[a] + now()));
+	else
+		all = filter(all, (a) => pick != null && near(offers[a], pick));
+	return slice(all, 0, 3);
+}
+
+// Without proof: the box's own clock first, for up to 30 days off it is good enough to get
+// one. Then the times of other boxes, nearest first, in the end the one from the last working
+// day. Returns false when there is nothing left to try.
+function pick_time() {
+	pick = length(tried) ? null : time() - now();
+	for (let a in by_distance())
+		if (pick == null && offers[a] != null && !length(filter(tried, (d) => near(d, offers[a]))))
+			pick = offers[a];
+	if (pick == null) {
+		let last = (fs.stat('/etc/yggbox/tor-state') ?? fs.stat('/etc/openwrt_release'))?.mtime ?? 0;
+		if (length(filter(tried, (d) => near(d, last - now()))))
+			return false;
+		pick = last - now();
+	}
+	if (!near(time() - now(), pick))
+		set_clock(pick + now(), 'trying another time');
+	return true;
+}
+
+function clock_ask() {
+	clock_s ??= open_socket(socket.SOCK_DGRAM, 0, () => {
+		let peer = {}, data = clock_s.s.recv(100, 0, peer), from = ygg(peer.address);
+		if (length(data) < 48 || !from || !asked[from] || substr(data, 24, 8) != asked[from])
+			return;
+		delete asked[from];
+		let sec = 0, stratum = ord(data, 1);
+		for (let i = 40; i < 44; i++)
+			sec = sec * 256 + ord(data, i);
+		if (stratum > 0 && stratum < 16)
+			offers[from] = sec - 2208988800 - now();
+	});
+	for (let a in keys(offers))
+		if (!known[a])
+			delete offers[a];
+	asked = {};
+	for (let a in slice(by_distance(), 0, 8)) {
+		let f = fs.open('/dev/urandom');
+		asked[a] = f.read(8);
+		f.close();
+		let pad = '';
+		for (let i = 0; i < 39; i++)
+			pad += chr(0);
+		clock_s?.s.send(chr(0x23) + pad + asked[a], NOSIG, mkaddr(a, 123));
+	}
 }
 
 function check_tor() {
@@ -323,10 +446,6 @@ function proxy_accept() {
 
 // --- Exchange with neighbours -----------------------------------------------------
 
-function by_distance() {
-	return sort(keys(known), (a, b) => known[a].hops - known[b].hops || (a < b ? -1 : 1));
-}
-
 function info_send(to, msg) {
 	info?.s.send(sprintf('%J', msg), NOSIG, mkaddr(to, PORT_INFO));
 }
@@ -434,6 +553,18 @@ function decide() {
 	let all = [ ...(wan ? [ 'direct' ] : []), ...by_distance() ];
 	if (current) {
 		let dead = current == 'direct' ? !wan : t - alive > 30;
+		if (!dead && !proof && current != 'direct' && t - max(since, good) > min(PATIENCE, 30)) {
+			// The gateway answers. Maybe it is only the clock that is wrong
+			if (pick != null)
+				push(tried, pick);
+			if (pick_time()) {
+				since = t;
+				return;
+			}
+			tried = [];
+			pick = null;
+			dead = true;
+		}
 		if (dead || t - max(since, good) > PATIENCE) {
 			bad[current] = t + 600;
 			log(`${current} provides no connection`);
@@ -445,6 +576,10 @@ function decide() {
 	// If all have failed, retry the one that has been blocked the longest
 	let next = usable[0] ?? sort(all, (a, b) => bad[a] - bad[b])[0];
 	if (!next) {
+		// Tor waits longer after each failure. Do not let it try as long as there is no way
+		if (!idle)
+			tor_send('SETCONF DisableNetwork=1', () => {});
+		idle = true;
 		current = null;
 		return;
 	}
@@ -453,11 +588,11 @@ function decide() {
 	use(next);
 }
 
-let last_ntp = null;
-
 function publish() {
 	// Without a working internet connection, the time comes from the nearest gateways
-	let ntp = !current || current == 'direct' ? '' : join(' ', slice(by_distance(), 0, 3));
+	if (!proof && pick == null && current && current != 'direct')
+		pick_time();
+	let ntp = !current || current == 'direct' ? '' : join(' ', clocks());
 	if (ntp != last_ntp) {
 		fs.writefile(`${DIR}/ntp`, ntp);
 		if (last_ntp != null || ntp != '')
@@ -465,15 +600,15 @@ function publish() {
 		last_ntp = ntp;
 	}
 	let t = now();
-	fs.writefile(`${DIR}/status.neu`, sprintf('%J\n', {
-		wan, current, connected: !!(good && t - good < 30), serving: !!serving(), connections: conns,
+	fs.writefile(`${DIR}/status.new`, sprintf('%J\n', {
+		wan, current, clock_proven: !!proof, connected: !!(good && t - good < 30), serving: !!serving(), connections: conns,
 		neighbours: keys(neighbours),
 		gates: map(by_distance(), (a) => ({ address: a, hops: known[a].hops, age: t - known[a].seen, bad: !!bad[a] }))
 	}));
-	fs.rename(`${DIR}/status.neu`, `${DIR}/status`);
+	fs.rename(`${DIR}/status.new`, `${DIR}/status`);
 }
 
-function open_socket(kind, port, cb) {
+open_socket = function(kind, port, cb) {
 	let s = socket.create(socket.AF_INET6, kind | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC);
 	s?.setopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, true);
 	if (!s?.bind(mkaddr(own, port)) || (kind == socket.SOCK_STREAM && !s.listen(32))) {
@@ -481,7 +616,7 @@ function open_socket(kind, port, cb) {
 		return null;
 	}
 	return { s, h: uloop.handle(s, cb, uloop.ULOOP_READ) };
-}
+};
 
 let round = 0, tick;
 tick = uloop.timer(1, () => {
@@ -502,7 +637,10 @@ tick = uloop.timer(1, () => {
 		if (current && current != 'direct')
 			info_send(current, { yggbox: 1, ask: 1 });
 	}
+	if (own && (round % 6 == 0 || (length(known) && !length(offers))))
+		clock_ask();
 	check_tor();
+	check_clock();
 	decide();
 	publish();
 	round++;

@@ -20,6 +20,8 @@ while r5="$(find_radio 5g)"; r2="$(find_radio 2g)"; [ -z "$r5" ] || [ -z "$r2" ]
 	sleep 1
 done
 
+# multicast_to_unicast also sends traffic between clients of one Wi-Fi through the bridge, where
+# bridge.nft filters it. Otherwise the driver would pass it on directly.
 setup() { # radio band channel width
 	local radio="$1" band="$2" mode
 	mode="$(uci get "wireless.$radio.htmode")"
@@ -36,6 +38,8 @@ set wireless.ap$band.ifname='ap$band'
 set wireless.ap$band.network='lan'
 set wireless.ap$band.mode='ap'
 set wireless.ap$band.encryption='none'
+set wireless.ap$band.isolate='0'
+set wireless.ap$band.multicast_to_unicast='1'
 set wireless.mesh$band=wifi-iface
 set wireless.mesh$band.device='$radio'
 set wireless.mesh$band.ifname='mesh$band'

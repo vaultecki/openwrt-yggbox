@@ -20,7 +20,7 @@ ok() { echo "ok      $1"; }
 bad() { echo "FAIL    $1"; fail=1; }
 check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
 deny() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then bad "$d"; else ok "$d"; fi; }
-in_box() { ip netns exec "$1" chroot "$T/$1" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin "${@:2}"; }
+in_box() { ip netns exec "$1" chroot "$T/$1" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin ${PRELOAD:+LD_PRELOAD=$PRELOAD} "${@:2}"; }
 
 # TOPO=chain: a - b - c - d, only a and d have internet. Otherwise: a = b, connected twice.
 BOXES="a b"; NS="a b ca cb wlan inet"

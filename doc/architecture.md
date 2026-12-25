@@ -43,8 +43,11 @@ Principle: if Tor or Yggdrasil fails, there is no connection rather than a direc
 | LAN | box | IPv6 only: DNS, NTP, DHCPv6 (information only, no addresses), ICMPv6; administration only by cable |
 | Box itself | WAN | needs DHCP, NTP, Tor (also for updates), Yggdrasil peers and DNS to look them up; not restricted further |
 
-While `iperf` is enabled under `[test]`, as it is by default for now, port 5201 is open from Yggdrasil as well. It
-is meant for the mesh test.
+If you enable `iperf` under `[test]`, port 5201 is open from Yggdrasil as well. It is meant for the mesh test and off
+by default.
+
+Within the LAN, the box filters forged router advertisements, redirects, DHCP replies and neighbour discovery for its own
+addresses, see [bridge.nft](../files/etc/yggbox/bridge.nft).
 
 Reachable means worldwide and without NAT in between, see the [trust model](trust-model.md).
 
