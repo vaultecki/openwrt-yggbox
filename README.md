@@ -1,3 +1,5 @@
+<img src="logo.svg" alt="" width="140" align="right">
+
 # openwrt-yggbox
 
 > so weil ich mal wieder in spielelaune bin. würde gerne was neu aufsetzen. einen image generator für
