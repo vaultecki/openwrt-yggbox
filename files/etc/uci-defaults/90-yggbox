@@ -46,7 +46,27 @@ pub="$(echo "$key" | cut -c65-128)"
 # their address is from the LAN: for any other the answer would leave through the WAN.
 # The exceptions only exist while their interface is up. The last entry
 # keeps Yggdrasil addresses from taking the way to the internet while Yggdrasil is down.
+#
+# All boxes use the same Wi-Fi name, so clients move between them without noticing. Therefore the
+# LAN side of every box has the same MAC address (02, then "ygbox") and with it the same link-local
+# address: the client keeps its router. The rule ygb_wan_no_yggbox_ra depends on this address, too.
+# Addresses from the previous box expire after a few minutes. Until then, ygb_moved6 sends replies
+# to them back into the LAN, see tor.nft.in. Lifetimes below 180 seconds would be ignored by some
+# Android versions.
 uci -q batch <<EOF
+set network.@device[0].macaddr='02:79:67:62:6f:78'
+set network.ygb_moved=route6
+set network.ygb_moved.interface='lan'
+set network.ygb_moved.target='200::/7'
+set network.ygb_moved.table='7967'
+set network.ygb_moved6=rule6
+set network.ygb_moved6.mark='0x79670001'
+set network.ygb_moved6.lookup='7967'
+set network.ygb_moved6.priority='32699'
+set dhcp.lan.max_preferred_lifetime='240'
+set dhcp.lan.max_valid_lifetime='360'
+set dhcp.lan.ra_mininterval='30'
+set dhcp.lan.ra_maxinterval='90'
 delete network.globals.ula_prefix
 delete network.lan.ipaddr
 delete network.lan.netmask

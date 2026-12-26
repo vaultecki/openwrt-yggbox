@@ -13,11 +13,18 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
   advertisement.
 - **No IPv4 for clients.** Wired LAN and Wi-Fi are IPv6 only. IPv4 exists only on the WAN port. Tor reaches
   IPv4-only destinations for the client, see [name resolution](name-resolution.md).
-- **Moving around.** A client that switches to another box gets a new address. A device that runs Yggdrasil itself also
-  has an address of its own, which moves along: it finds the box by multicast, no configured peer is needed. Devices
-  at the new box reach it there within seconds. For others it can take a few minutes, until its Yggdrasil notices that
-  the old connection is dead. Restarting Yggdrasil on the device helps. It may also have to reconnect to the Wi-Fi, see
-  the [roadmap](roadmap.md#open-questions).
+- **Moving around.** All boxes use the same Wi-Fi name, so a device moves from one to the next without noticing. It gets
+  a new address, but keeps the old one for a while. Three things make this work without an interruption:
+  - The LAN side of every box has the same MAC address and link-local address, so the device keeps its router.
+  - If a device still uses its address from the previous box, the replies go back into the LAN and not to that box.
+    This applies to everything the box answers itself: Tor, DNS and time.
+  - Addresses expire after four to six minutes without renewal. Until then, the device cannot reach clients of the
+    previous box, because it still takes them for local.
+
+  Connections that were open while moving break. A device that runs Yggdrasil itself keeps its own address: it finds the
+  box by multicast, no configured peer is needed. Devices at the new box reach it there within seconds. For others it
+  can take a few minutes, until its Yggdrasil notices that the old connection is dead. Restarting Yggdrasil on the
+  device helps.
 - **Devices with their own Yggdrasil.** They can be connected to the LAN, the Wi-Fi or the switch at the WAN port, and
   others should use the address of their Yggdrasil. The one from the box's network then only works within the same
   LAN, because replies to other boxes leave through the device's own Yggdrasil.
@@ -29,8 +36,10 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
 - **Same switch.** Boxes whose WAN ports are connected to the same network, for example the switch of a building, also
   find each other there, and so does a server that runs Yggdrasil with multicast enabled, which is its default. This
   needs neither internet nor DHCP, only a switch that lets its ports talk to each other. The cable is preferred over
-  radio. It does not work past a router, or if the WAN port uses PPPoE. Do not connect boxes through their LAN ports,
-  they all use the same address for administration there.
+  radio. It does not work past a router, or if the WAN port uses PPPoE. The WAN port of a box may also be connected to the
+  LAN of another one. It then does not use that box as a router, but finds it as a neighbour and shares its Tor access.
+  Do not connect boxes LAN to LAN: they all use the same MAC and administration address there and do not find each
+  other.
 - **Public Yggdrasil peers.** Boxes with a WAN connection use a few by default, so that distant islands find each
   other. This can be switched off. After an outage, they are tried again every minute at most.
 - **Slow start.** Our copy of [yggdrasil.sh](../files/lib/netifd/proto/yggdrasil.sh) waits until Yggdrasil has created

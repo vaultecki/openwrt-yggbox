@@ -150,6 +150,27 @@ config rule 'ygb_mesh_icmpv6'
 	option proto 'icmp'
 	option target 'ACCEPT'
 
+# If the WAN port is connected to the LAN of another yggbox, that one must not become the router:
+# both use the same addresses in the LAN, and Tor would run through Tor. The boxes find each other
+# through Yggdrasil instead. All yggboxes have this link-local address in the LAN, see 90-yggbox.
+config rule 'ygb_wan_no_yggbox_ra'
+	option name 'WAN-No-Yggbox-RA'
+	option src 'wan'
+	option family 'ipv6'
+	option proto 'icmp'
+	option src_ip 'fe80::79:67ff:fe62:6f78'
+	list icmp_type 'router-advertisement'
+	option target 'DROP'
+
+config rule 'ygb_wan_no_yggbox_dhcp'
+	option name 'WAN-No-Yggbox-DHCPv6'
+	option src 'wan'
+	option family 'ipv6'
+	option proto 'udp'
+	option src_ip 'fe80::79:67ff:fe62:6f78'
+	option src_port '547'
+	option target 'DROP'
+
 # IPv6 does not work without these: finding router and neighbours, packet sizes, errors.
 # No echo-request, the box does not answer pings from the internet over IPv6.
 config rule 'ygb_wan_icmpv6'

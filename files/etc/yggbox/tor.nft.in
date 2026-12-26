@@ -6,6 +6,16 @@
 table ip6 yggbox_tor
 delete table ip6 yggbox_tor
 table ip6 yggbox_tor {
+	# A client that comes from another box may still use its address from there. Replies would
+	# leave through Yggdrasil, so mark the connection and send them back into the LAN.
+	chain moved {
+		type filter hook prerouting priority mangle; policy accept;
+		iifname "br-lan" ip6 saddr 200::/7 fib saddr oifname != "br-lan" ct mark set 0x79670001
+	}
+	chain moved_reply {
+		type route hook output priority mangle; policy accept;
+		ct direction reply ct mark 0x79670001 meta mark set ct mark
+	}
 	chain prerouting {
 		type nat hook prerouting priority dstnat; policy accept;
 		iifname != "br-lan" return

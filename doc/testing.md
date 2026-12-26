@@ -19,6 +19,8 @@ the image. The exception is `tests/boot.sh`, see below.
 |---|---|---|
 | `tests/run.sh` | peering over both meshes, reachability between clients, all blocked paths including from the WAN, no leaks while the firewall restarts or does not load, rate limits, a client posing as the router, failure of the 5 GHz mesh | no |
 | `tests/switch.sh` | two boxes and a server with Yggdrasil on one switch, without internet, DHCP or mesh: they find each other and clients reach the server; cable preferred, mesh takes over when it is unplugged; a server in the LAN and a laptop in the Wi-Fi with their own Yggdrasil, the laptop moves to the other box | no |
+| `tests/roam.sh` | an ordinary client moves between two boxes without noticing: internet and DNS continue at once, also with its old address | no |
+| `tests/nested.sh` | the WAN port of a box in the LAN of another: they find each other, DNS keeps working, an ordinary router is still accepted | no |
 | `tests/boot.sh` | the image boots in QEMU with all its start scripts, while a client keeps trying to get past Tor and the WAN is recorded from power-on; key survives a reboot; broken firewall rules | no |
 | `tests/tor.sh` | resolver, `.meshname`, `.onion`, browsing through Tor, no leaks at the WAN port | yes |
 | `tests/hostile.sh` | a neighbour that invents gateways, a gateway that fails repeatedly, clients that flood the resolver, a Tor that hangs | no |
