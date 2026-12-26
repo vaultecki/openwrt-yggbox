@@ -19,11 +19,12 @@ there need no rebuild. Everything else comes from the image.
 | `tests/run.sh` | peering over both meshes, reachability between clients, all blocked paths including from the WAN, no leaks while the firewall restarts or does not load, rate limits, a client posing as the router, failure of the 5 GHz mesh | no |
 | `tests/boot.sh` | the image boots in QEMU with all its start scripts, while a client keeps trying to get past Tor and the WAN is recorded from power-on; key survives a reboot; broken firewall rules | no |
 | `tests/tor.sh` | resolver, `.meshname`, `.onion`, browsing through Tor, no leaks at the WAN port | yes |
+| `tests/hostile.sh` | a neighbour that invents gateways, a gateway that fails repeatedly, clients that flood the resolver, a Tor that hangs | no |
 | `tests/gate.sh` | four boxes in a chain, only the outer two with internet: finding gateways, the proxy's limits, time, a broken proxy, a box that disappears | yes |
 | `tests/gate.sh uplink` | the same, but at the end a box loses its internet connection instead | yes |
 | `tests/gate.sh clock` | the outer box hands out a wrong time; wrong clocks are detected and corrected. Needs `gcc` | yes |
 | `tests/luci.sh` | setting the first password, status service, permissions, switching public peers, settings surviving an update, complete translation | no |
-| `tests/update.sh` | key and address survive an update, new rules replace old ones, wrong signatures, images and versions are rejected, the nightly run | no |
+| `tests/update.sh` | key and address survive an update, new rules replace old ones, wrong signatures, images and versions are rejected, redirects are not followed within Yggdrasil, the nightly run | no |
 
 `tests/boot.sh` needs `qemu-system-x86_64`, `tcpdump` and `dnsmasq`, and access to `/dev/kvm` to be quick (under two
 minutes). It uses the finished image, so every change needs `./build.sh test-x86` first.

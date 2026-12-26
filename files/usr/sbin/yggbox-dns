@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as socket from 'socket';
 import * as uloop from 'uloop';
 import * as ubus from 'ubus';
+import * as rtnl from 'rtnl';
 
 const LISTEN = ARGV[0];                     // address of the box in the LAN
 const LAN = ARGV[1] ?? 'br-lan';
@@ -20,7 +21,10 @@ const MAX_NAMES = +(ARGV[2] ?? 4096);       // limit for mappings in Tor
 const TOR_DNS = { family: socket.AF_INET, address: '127.0.0.1', port: 9053 };
 const TOR_CONTROL = '/var/lib/tor/control';
 const MDNS_PORT = 5354;                     // separate port, see firewall rule LAN-mDNS
-const MAX_INFLIGHT = 200;
+const MAX_INFLIGHT = 200;                   // names being looked up at the same time
+const MAX_WAITING = 600, MAX_SAME = 32;     // queries waiting for an answer: in total, for one name
+const MAX_CLIENT = 40;                      // and of one device
+const TOR_PATIENCE = 15000;                 // ms for an answer on the control connection
 const TTL = 60, RECHECK = 600;
 const AAAA = 28;
 const NOERROR = 0, SERVFAIL = 2, NXDOMAIN = 3, REFUSED = 5;
@@ -35,6 +39,7 @@ const BLOCKED = { local: 1, localhost: 1, arpa: 1, test: 1, invalid: 1, lan: 1, 
 let own = null;         // own Ygg address as 16 bytes
 let inflight = 0;
 let waiting = {};       // name -> waiting callbacks
+let pending = 0, clients = {};      // waiting queries: in total, by device
 let names = {};         // name -> { addr, checked }, least recently used first
 let keep = {};          // references to sockets, so that they are not garbage collected
 
@@ -210,10 +215,12 @@ function ask(server, name, timeout, cb) {
 // --- Tor ------------------------------------------------------------------------
 
 let control = { sock: null, queue: [], buf: '' };
+let control_pause = 0;      // no new connection before
 
 function control_close() {
 	let q = control.queue;
 	control.h?.delete();
+	control.t?.cancel();
 	control.sock?.close();
 	control = { sock: null, queue: [], buf: '' };
 	names = {};         // Tor forgot its mappings when it restarted
@@ -221,9 +228,21 @@ function control_close() {
 		cb(null);
 }
 
+// Starts the time limit anew while something is unanswered. A cancelled timer must not be used again.
+function control_watch() {
+	control.t?.cancel();
+	control.t = !length(control.queue) ? null : uloop.timer(TOR_PATIENCE, () => {
+		log('Tor does not answer');
+		control_pause = clock(true)[0] + 10;
+		control_close();
+	});
+}
+
 function control_send(line, cb) {
 	if (!control.sock) {
-		let s = socket.create(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC);
+		// Not blocking: connecting to a frozen Tor would otherwise stop everything here
+		let s = clock(true)[0] < control_pause ? null
+			: socket.create(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC);
 		if (!s?.connect({ family: socket.AF_UNIX, path: TOR_CONTROL })) {
 			s?.close();
 			return cb(null);
@@ -240,11 +259,14 @@ function control_send(line, cb) {
 				control.buf = substr(control.buf, nl + 2);
 				next?.(reply);
 			}
+			control_watch();
 		}, uloop.ULOOP_READ);
 		push(control.queue, (r) => { if (r != '250 OK') log(`Tor login: ${r}`); });
 		s.send('AUTHENTICATE\r\n');
 	}
 	push(control.queue, cb);
+	if (!control.t)
+		control_watch();
 	if (!control.sock.send(line + '\r\n', socket.MSG_NOSIGNAL))
 		control_close();
 }
@@ -358,8 +380,11 @@ function resolve(name, cb) {
 	let tld = substr(name, rindex(name, '.') + 1);
 	if (BLOCKED[tld] || name == 'use-application-dns.net')
 		return cb(NXDOMAIN, []);
-	if (waiting[name])
+	if (waiting[name]) {
+		if (length(waiting[name]) >= MAX_SAME)
+			return cb(SERVFAIL, []);
 		return push(waiting[name], cb);
+	}
 	if (inflight >= MAX_INFLIGHT)
 		return cb(SERVFAIL, []);
 	waiting[name] = [ cb ];
@@ -384,15 +409,34 @@ function serve(sock, handler) {
 		let from = {}, msg = sock.recv(1500, 0, from);
 		let q = msg ? parse_query(msg) : null;
 		if (q)
-			handler(q, (rcode, addrs, auth) => sock.send(build_reply(q, rcode, addrs, auth), 0, from));
+			handler(q, (rcode, addrs, auth) => sock.send(build_reply(q, rcode, addrs, auth), 0, from), from);
 	}, uloop.ULOOP_READ);
 }
 
-function lan_query(q, reply) {
+// A device can give itself any number of addresses, so count by its MAC address. On the first
+// packet from an address it is not known yet, all of those count as one device. The answer makes
+// the kernel look for it.
+function device(address) {
+	let n = rtnl.request(rtnl.const.RTM_GETNEIGH, 0, { family: socket.AF_INET6, dst: address, dev: LAN });
+	return n?.lladdr ?? 'unknown';
+}
+
+function lan_query(q, reply, from) {
 	// No IPv4, no HTTPS record: empty answer, the client uses AAAA
 	if (q.type != AAAA)
 		return reply(NOERROR, []);
-	resolve(q.name, reply);
+	let who = device(from.address);
+	// One device must not take all places, and what waits here costs memory
+	if (pending >= MAX_WAITING || (clients[who] ?? 0) >= MAX_CLIENT)
+		return reply(SERVFAIL, []);
+	pending++;
+	clients[who] = (clients[who] ?? 0) + 1;
+	resolve(q.name, (rcode, addrs) => {
+		pending--;
+		if (--clients[who] <= 0)
+			delete clients[who];
+		reply(rcode, addrs);
+	});
 }
 
 // From the Ygg network, the box only answers questions about its own names

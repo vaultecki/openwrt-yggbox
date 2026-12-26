@@ -6,6 +6,7 @@
 # restores it as on first boot (lib/preinit/80_mount_root) and runs the first-boot setup.
 # Then box a finds and downloads updates from a server in the Ygg network. Flashing itself
 # is not tested, sysupgrade is a placeholder there.
+H="$(dirname "$(readlink -f "$0")")/helper.py"
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
 first_boot() { chroot "$T/$1" /bin/sh -c 'export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -78,6 +79,15 @@ is "older version is not installed" '^current' up install
 release 9.10.1 other-device
 is "version without an image for this device" '^current .*not available for this device' up install
 deny "nothing has been flashed so far" flashed
+# From the Ygg network it is fetched directly. A redirect could lead it to the internet without Tor.
+ip netns exec cb python3 "$H" redirect 8001 "http://[$B]:8001/elsewhere" "$T/hits" &
+cp "$T/a/etc/yggbox/local.conf" "$T/local.conf"
+sed -i "s/:8000/:8001/" "$T/a/etc/yggbox/local.conf"; sleep 0.5
+is "a redirect within the Ygg network is not followed" '^error' up check
+deny "nobody arrived at its target" [ -s "$T/hits" ]
+check "cross-check: with --location it would be" ip netns exec a curl -gsfL -m 5 -o /dev/null "http://[$B]:8001/x"
+check "and be noticed" [ -s "$T/hits" ]
+cp "$T/local.conf" "$T/a/etc/yggbox/local.conf"
 release 9.10.1
 is "valid update is installed" '^installing 9' up install
 is "sysupgrade tests first and keeps the settings" '^--test /tmp/yggbox/update/image.bin

@@ -94,6 +94,10 @@ check "client gets a Ygg address" wait_for 20 sh -c "ip -n ca -6 addr show dev e
 check "client reaches the administration" wait_for 10 C ca "http://[fd79:6762:6f78::1]/"
 deny "WAN does not" C inet "http://[$WAN6]/"
 check "but the WAN address is right" wait_for 5 box_is "ip -6 addr show dev eth1 | grep -c '$WAN6'" 1
+old="$(box 'pidof tor' | tail -n1)"
+box "kill -STOP $old" >/dev/null
+check "a Tor that hangs is replaced" wait_for 70 box_is "p=\$(pidof tor) && [ \"\$p\" != '$old' ] && echo new" new
+check "and answers yggbox-gate again" wait_for 20 box_is "sleep 6; logread -e yggbox-gate | tail -n 1 | grep -c 'Tor directly'" 1
 n=$(seen "$LEAK"); all=$(seen '')
 check "nothing got past Tor since power-on ($n of $all packets at the WAN)" [ "$n" = 0 -a "$all" -gt 10 ]
 key="$(box 'uci get network.ygg.private_key | sha256sum' | tail -n1)"

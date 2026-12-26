@@ -32,6 +32,8 @@ status() { # state text; %s in the text stands for $VERSION, po/ holds the trans
 fail() { rm -rf "$DIR"; status error "$1"; exit 1; }
 
 fetch() { # file maximum-size
+	# Within Yggdrasil it goes directly, but must not follow redirects: they could lead to the
+	# internet without Tor
 	local ygg='^https\?://\[[23][0-9a-f][0-9a-f]:[0-9a-f:]*\]'
 	set -- "$1" "$2" --proto '=https' --location --proxy socks5h://127.0.0.1:9050
 	if echo "$UPDATE_URL" | grep -q "$ygg"; then

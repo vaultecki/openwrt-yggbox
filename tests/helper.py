@@ -3,10 +3,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Small counterparts for the tests: proxy to the internet, mDNS device, DNS and NTP queries."""
 import ipaddress
+import json
 import os
+import random
+import re
 import select
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -308,6 +312,20 @@ def transparent(path):
         threading.Thread(target=handle, args=(s.accept()[0],), daemon=True).start()
 
 
+def redirect(port, target, hits):
+    """Web server that sends everybody elsewhere and notes who gets there."""
+    def handle(conn):
+        path = conn.recv(4096).split(b" ")[1].decode()
+        if path.startswith("/elsewhere"):
+            print(path, file=open(hits, "a"))
+            conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+        else:
+            conn.sendall(f"HTTP/1.0 302 Found\r\nLocation: {target}{path}\r\nContent-Length: 0\r\n\r\n".encode())
+        conn.close()
+
+    serve(socket.create_server(("::", int(port)), family=socket.AF_INET6), handle)
+
+
 def web(path, host, port):
     """Unix socket that leads to a web server in the namespace."""
     s = socket.socket(socket.AF_UNIX)
@@ -350,4 +368,103 @@ def connect(server, target):
     print(s.recv(100).split(b"\r\n")[0].decode())
 
 
-{"console": console, "sh": sh, "count": count, "refused": refused, "spray": spray, "raw": raw, "flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])
+def neighbour(mode_file):
+    """A box in the mesh that answers questions about gateways. Mode: quiet, liar (always new invented
+    gateways) or gateway (says it is one)."""
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.bind(("::", 9054))
+    while True:
+        data, peer = s.recvfrom(2000)
+        mode = open(mode_file).read().strip()
+        if b"ask" not in data or mode == "quiet":
+            continue
+        me = subprocess.run(["ip", "-6", "addr", "show", "dev", "ygg"], capture_output=True, text=True).stdout
+        me = re.search(r"inet6 (2[0-9a-f:]+)/", me)[1]
+        gates = [[me, 0, 0]]
+        if mode == "liar":
+            gates = [["200:" + ":".join("%x" % random.randrange(1, 65536) for _ in range(7)), 1, 0] for _ in range(8)]
+        s.sendto(json.dumps({"yggbox": 1, "gates": gates}).encode(), peer)
+
+
+def fake_tor(path, mode_file, log):
+    """Control connection and DNS of Tor. Mode: fine, silent (sends, but nothing comes back) or
+    frozen (accepts connections and does not answer any more). Names starting with "slow" get no answer."""
+    start, out = time.time(), open(log, "a", buffering=1)
+
+    def mode():
+        return open(mode_file).read().strip()
+
+    def dns():
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("127.0.0.1", 9053))
+        while True:
+            q, peer = s.recvfrom(2000)
+            if not q[13:].startswith(b"slow"):
+                s.sendto(q[:2] + b"\x81\x80" + q[4:], peer)
+
+    def handle(conn):
+        try:
+            talk(conn)
+        except OSError:
+            pass
+
+    def talk(conn):
+        for line in conn.makefile(newline="\r\n"):
+            line = line.strip()
+            while mode() == "frozen":
+                time.sleep(0.2)
+            t = time.time() - start
+            if line.startswith(("EXTENDCIRCUIT", "SETCONF")):
+                print(int(t), line, file=out)
+            reply = ""
+            if "bootstrap" in line:
+                reply = "250-status/bootstrap-phase=NOTICE BOOTSTRAP PROGRESS=100\r\n"
+            elif "established" in line:
+                reply = "250-status/circuit-established=1\r\n"
+            elif "traffic" in line:
+                n = int(t * 1000)
+                reply = f"250-traffic/read={n if mode() == 'fine' else 5}\r\n250-traffic/written={n}\r\n"
+            elif "orconn" in line:
+                reply = "250+orconn-status=\r\n$A CONNECTED\r\n.\r\n"
+            elif "valid-after" in line:
+                reply = time.strftime("250-consensus/valid-after=%Y-%m-%d %H:00:00\r\n", time.gmtime())
+            elif line.startswith("MAPADDRESS ::="):
+                reply = f"250 [fd79:6762:746f::{random.randrange(1, 65536):x}]={line[14:]}\r\n"
+                conn.sendall(reply.encode())
+                continue
+            conn.sendall((reply + "250 OK\r\n").encode())
+
+    threading.Thread(target=dns, daemon=True).start()
+    srv = socket.socket(socket.AF_UNIX)
+    srv.bind(path)
+    srv.listen(5)
+    serve(srv, handle)
+
+
+def names(server, prefix, count, pause=0):
+    """Asks for many different names (or always the same one, if there is no %) without waiting for answers."""
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.connect((server, 53))
+    for i in range(int(count)):
+        name = prefix.replace("%", str(i))
+        s.send(struct.pack(">HHHHHH", i & 65535, 256, 1, 0, 0, 0) + encode(name) + struct.pack(">HH", 28, 1))
+        if float(pause):
+            time.sleep(float(pause))
+
+
+def many(server, prefix, count):
+    """Asks for slow names, each from a new address. Prints how many are rejected at once."""
+    socks = []
+    for i in range(int(count)):
+        a = f"{prefix}:bad::{i + 1:x}"
+        subprocess.run(["ip", "addr", "add", a + "/64", "dev", "eth0", "nodad"])
+        s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+        s.bind((a, 0))
+        s.connect((server, 53))
+        s.send(struct.pack(">HHHHHH", i, 256, 1, 0, 0, 0) + encode(f"slow{i}x.example") + struct.pack(">HH", 28, 1))
+        socks.append(s)
+    time.sleep(2)
+    print(len(select.select(socks, [], [], 0)[0]))
+
+
+{"neighbour": neighbour, "fake_tor": fake_tor, "names": names, "many": many, "redirect": redirect, "console": console, "sh": sh, "count": count, "refused": refused, "spray": spray, "raw": raw, "flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])

@@ -9,8 +9,10 @@
 // offers a proxy that only connects to known Tor relays, and its time. It cannot
 // read along, it only sees encrypted Tor traffic.
 //
-// Neighbours can lie. In the end, all that counts is whether Tor really gets
-// connections through a gateway. If not, the next one gets its turn after a short time.
+// Neighbours can lie. A gateway therefore only counts once it has answered itself, and only
+// then it is passed on. In the end, all that matters is whether Tor really gets connections
+// through it. If not, the next one gets its turn after a short time. Gateways that fail
+// again and again are avoided for longer each time.
 //
 // The same goes for their time. Tor's directory (the consensus) is signed and dated, and
 // Tor accepts it even with a wrong clock. A box that hands out a time that does not fit is
@@ -31,6 +33,10 @@ const DIR = '/tmp/yggbox';
 const SAME = 3600, DAY = 86400;         // times that far apart count as equal; tolerance of Tor
 const TICK = 5000;
 const MAX_AGE = 180, MAX_HOPS = 8, MAX_KNOWN = 32, MAX_SEND = 8;
+const TOR_PATIENCE = 30, TOR_RESTART = 600;     // no answer from Tor's process; pause between restarts
+const PROBE = 15;                       // at most one new circuit for testing in this time
+const BLOCK = 600, MAX_BLOCK = 7200;    // skip a gateway after a failure, doubles each time
+const ANSWER = 2000;                    // ms for gateways to answer before choosing one
 const MAX_CONNS = 100, MAX_PER_BOX = 12, CHUNK = 32768;
 const NOSIG = socket.MSG_NOSIGNAL;
 const STREAM = socket.SOCK_STREAM | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC;
@@ -39,11 +45,14 @@ const EAGAIN = 11, EINPROGRESS = 115;
 let own = null, wan = false;
 let neighbours = {};                    // address -> true
 let known = {};                         // gateway -> { hops, seen, via }
+let heard = {};                         // gateway -> when it last said itself that it is one
 let bad = {};                           // gateway -> blocked until
+let fails = {};                         // gateway -> { n, at }: failures, minus time that went well
 let current = null;                     // 'direct', address or null
 let idle = false;                       // Tor's network is switched off, there is no way out
 let since = 0, good = 0, alive = 0, progress = 0;   // times for the current gateway
-let bytes_in = 0, bytes_out = 0;        // Tor's counters when something last arrived
+let last_read = 0, sent_by_then = 0;    // Tor's counters at the moment something last arrived
+let probed = -PROBE, restarted = -TOR_RESTART;
 let relays = null, relays_at = 0;
 let info = null, proxy = null;          // sockets with their handles
 let proof = null;                       // { valid, at, fresh }: date of the consensus, when we saw it
@@ -64,6 +73,9 @@ function ygg(s) {
 function by_distance() {
 	return sort(keys(known), (a, b) => known[a].hops - known[b].hops || (a < b ? -1 : 1));
 }
+
+// Those that answer themselves. Anybody can invent others.
+function confirmed() { return filter(by_distance(), (a) => heard[a] != null && now() - heard[a] < MAX_AGE); }
 
 function serving() {
 	return SHARE && current == 'direct' && relays && good && now() - good < 60;
@@ -89,6 +101,8 @@ function tor_close() {
 function tor_send(line, cb, each) {
 	if (!tor.sock)
 		return cb(null);
+	if (!length(tor.queue))
+		tor.heard = now();
 	push(tor.queue, { cb, each, lines: [], data: false });
 	if (!tor.sock.send(line + '\r\n', NOSIG))
 		tor_close();
@@ -125,15 +139,34 @@ function tor_line(line) {
 	}
 }
 
+function tor_restart() {
+	restarted = now();
+	system('/etc/init.d/tor restart </dev/null >/dev/null 2>&1');
+	tor_close();
+}
+
+// Tor's process can hang without ending, then nobody would restart it
+function check_frozen() {
+	if (!length(tor.queue) || now() - tor.heard <= TOR_PATIENCE)
+		return;
+	if (now() - restarted < TOR_RESTART)
+		return tor_close();
+	log('Tor does not answer any more, restarting it');
+	tor_restart();
+}
+
 function tor_connect() {
-	let s = socket.create(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC);
+	let s = socket.create(socket.AF_UNIX, STREAM);
 	if (!s?.connect({ family: socket.AF_UNIX, path: TOR_CONTROL }))
 		return s?.close();
 	tor.sock = s;
 	tor.h = uloop.handle(s, () => {
 		let data = s.recv(65536);
+		if (data == null && socket.error(true) == EAGAIN)
+			return;
 		if (!length(data))
 			return tor_close();
+		tor.heard = now();
 		let parts = split(tor.buf + data, '\r\n');
 		tor.buf = pop(parts);
 		for (let l in parts)
@@ -184,10 +217,8 @@ function set_clock(t, why) {
 	last_ntp = null;
 	// Tor plans its next attempts by the clock. After turning it back they would be far in the
 	// future, and only a restart helps. Otherwise it is enough to begin again.
-	if (back) {
-		system('/etc/init.d/tor restart </dev/null >/dev/null 2>&1');
-		tor_close();
-	}
+	if (back)
+		tor_restart();
 	else if (current)
 		use(current);
 }
@@ -210,7 +241,7 @@ function near(a, b) { return a - b < SAME && b - a < SAME; }
 
 // Time servers to use, nearest first
 function clocks() {
-	let all = filter(by_distance(), (a) => offers[a] != null);
+	let all = filter(confirmed(), (a) => offers[a] != null);
 	if (proof)
 		all = filter(all, (a) => !too_early(offers[a] + now()) && !too_late(offers[a] + now()));
 	else
@@ -253,7 +284,7 @@ function clock_ask() {
 		if (!known[a])
 			delete offers[a];
 	asked = {};
-	for (let a in slice(by_distance(), 0, 8)) {
+	for (let a in slice(confirmed(), 0, 8)) {
 		let f = fs.open('/dev/urandom');
 		asked[a] = f.read(8);
 		f.close();
@@ -265,6 +296,8 @@ function clock_ask() {
 }
 
 function check_tor() {
+	if (length(tor.queue))              // still busy with the last round
+		return;
 	let established = false, silent = false;
 	// As long as bootstrapping makes progress, e.g. over a slow mesh, that counts as a sign of life
 	tor_send('GETINFO status/bootstrap-phase', (lines) => {
@@ -280,14 +313,17 @@ function check_tor() {
 	// So: if something is sent, something has to come back.
 	tor_send('GETINFO traffic/read traffic/written', (lines) => {
 		let r = +(split(lines?.[0] ?? '', '=')[1] ?? 0), w = +(split(lines?.[1] ?? '', '=')[1] ?? 0);
-		if (r != bytes_in || w < bytes_out) {
-			bytes_in = r;
-			bytes_out = w;
+		if (r != last_read || w < sent_by_then) {
+			last_read = r;
+			sent_by_then = w;
 		}
-		silent = w - bytes_out > 2500;
+		let unanswered = w - sent_by_then;
+		silent = unanswered > 2500;
 		// Help along when in doubt: the first relay has to answer a new circuit
-		if (w - bytes_out > 1000)
+		if (unanswered > 1000 && now() - probed >= PROBE) {
+			probed = now();
 			tor_send('EXTENDCIRCUIT 0', () => {});
+		}
 	});
 	tor_send('GETINFO orconn-status', (lines) => {
 		let up = 0, all = 0;
@@ -450,8 +486,42 @@ function info_send(to, msg) {
 	info?.s.send(sprintf('%J', msg), NOSIG, mkaddr(to, PORT_INFO));
 }
 
+function ask_gates(list) {
+	for (let a in list)
+		info_send(a, { yggbox: 1, ask: 1 });
+}
+
+function forget(a) {
+	delete known[a];
+	delete heard[a];
+}
+
+// Makes room for an entry from this neighbour. Everybody gets the same share, so nobody can
+// crowd out the gateways that others report.
+function make_room(from) {
+	let count = {}, most = from;
+	for (let a, e in known)
+		count[e.via] = (count[e.via] ?? 0) + 1;
+	if ((count[from] ?? 0) < MAX_SEND) {
+		if (length(known) < MAX_KNOWN)
+			return true;
+		for (let via, n in count)
+			if (n > (count[most] ?? 0))
+				most = via;
+		if (count[most] <= (count[from] ?? 0) + 1)
+			return false;
+	}
+	// First those that never answered, then the ones not mentioned for the longest time
+	let old = sort(filter(keys(known), (a) => known[a].via == most && a != current && known[a].told != now()),
+		(a, b) => (heard[a] ?? 0) - (heard[b] ?? 0) || known[a].seen - known[b].seen)[0];
+	if (!old)
+		return false;
+	forget(old);
+	return true;
+}
+
 function learn(from, gates) {
-	let t = now();
+	let t = now(), fresh = [];
 	for (let g in slice(gates, 0, MAX_SEND)) {
 		if (type(g) != 'array')
 			continue;
@@ -463,11 +533,14 @@ function learn(from, gates) {
 		if ((hops == 0) != (addr == from))   // only the box itself speaks for itself
 			continue;
 		let e = known[addr], seen = t - age;
-		if (!e && length(known) >= MAX_KNOWN)
+		if (!e && !make_room(from))
 			continue;
+		if (!e)
+			push(fresh, addr);
 		if (!e || e.via == from || hops + 1 < e.hops || seen > e.seen + 60)
-			known[addr] = { hops: hops + 1, seen: max(seen, e?.via == from ? e.seen : 0), via: from };
+			known[addr] = { hops: hops + 1, seen: max(seen, e?.via == from ? e.seen : 0), via: from, told: t };
 	}
+	ask_gates(fresh);
 }
 
 function info_receive() {
@@ -479,17 +552,21 @@ function info_receive() {
 		return;
 	if (msg.ask) {
 		let t = now(), gates = serving() ? [ [ own, 0, 0 ] ] : [];
-		for (let a in by_distance())
+		for (let a in confirmed())
 			if (known[a].via != from && a != from && length(gates) < MAX_SEND)
 				push(gates, [ a, known[a].hops, t - known[a].seen ]);
 		return info.s.send(sprintf('%J', { yggbox: 1, gates }), NOSIG, peer);
 	}
 	if (type(msg.gates) != 'array')
 		return;
-	if (from == current && length(filter(msg.gates, (g) => type(g) == 'array' && ygg(g[0]) == from && g[1] == 0)))
-		alive = now();
 	if (neighbours[from])
 		learn(from, msg.gates);
+	if (length(filter(msg.gates, (g) => type(g) == 'array' && ygg(g[0]) == from && g[1] == 0))) {
+		if (known[from])
+			heard[from] = now();
+		if (from == current)
+			alive = now();
+	}
 }
 
 let admin_busy = null;
@@ -537,21 +614,43 @@ function read_network() {
 					found = true;
 	}
 	bus?.disconnect();
+	if (found && !wan)
+		delete bad.direct;
 	wan = found;
 }
 
-function decide() {
+function block(gate, t) {
+	let n = min((fails[gate]?.n ?? 0) + 1, 5);
+	fails[gate] = { n, at: t };
+	// The own connection is worth a try more often
+	bad[gate] = t + (gate == 'direct' ? BLOCK : min(BLOCK * (1 << (n - 1)), MAX_BLOCK));
+	log(`${gate} provides no connection, skipping it for ${(bad[gate] - t) / 60} min`);
+}
+
+function rate(t) {
+	let e = fails[current];
+	// Each period without a failure makes up for one
+	if (e && good && t - good < 30 && t - max(e.at, since) >= BLOCK && --e.n >= 0)
+		e.at = t;
+	for (let a in keys(fails))
+		if (fails[a].n <= 0 || t - fails[a].at > DAY)
+			delete fails[a];
+}
+
+let choosing = null;                    // { t, at } while waiting for answers
+
+function decide(answers) {
 	let t = now();
 	for (let a in keys(known))
 		if (t - known[a].seen > MAX_AGE)
-			delete known[a];
+			forget(a);
+	rate(t);
 	for (let a in keys(bad))
 		if (bad[a] <= t)
 			delete bad[a];
 	if (!tor.sock)
 		return;
-	let all = [ ...(wan ? [ 'direct' ] : []), ...by_distance() ];
-	if (current) {
+	if (current && !bad[current]) {
 		let dead = current == 'direct' ? !wan : t - alive > 30;
 		if (!dead && !proof && current != 'direct' && t - max(since, good) > min(PATIENCE, 30)) {
 			// The gateway answers. Maybe it is only the clock that is wrong
@@ -565,16 +664,32 @@ function decide() {
 			pick = null;
 			dead = true;
 		}
-		if (dead || t - max(since, good) > PATIENCE) {
-			bad[current] = t + 600;
-			log(`${current} provides no connection`);
-		}
+		if (dead || t - max(since, good) > PATIENCE)
+			block(current, t);
 	}
-	let usable = filter(all, (a) => !bad[a]);
-	if (current && !bad[current] && (current == 'direct' || usable[0] != 'direct'))
+	let direct = wan && !bad.direct;
+	if (current && !bad[current] && (current == 'direct' || !direct))
 		return;
-	// If all have failed, retry the one that has been blocked the longest
-	let next = usable[0] ?? sort(all, (a, b) => bad[a] - bad[b])[0];
+	// First ask all of them directly, then choose among those that answer
+	if (!direct && !answers && length(known)) {
+		if (!choosing) {
+			choosing = { at: t };
+			ask_gates(keys(known));
+			choosing.t = uloop.timer(ANSWER, () => {
+				let at = choosing.at;
+				choosing = null;
+				decide(at);
+			});
+		}
+		return;
+	}
+	let n = (a) => fails[a]?.n ?? 0;
+	let all = sort(filter(by_distance(), (a) => heard[a] >= answers),
+		(a, b) => n(a) - n(b) || known[a].hops - known[b].hops || (a < b ? -1 : 1));
+	if (wan)
+		unshift(all, 'direct');
+	// If all have failed, retry the one whose time is up first
+	let next = filter(all, (a) => !bad[a])[0] ?? sort(all, (a, b) => bad[a] - bad[b])[0];
 	if (!next) {
 		// Tor waits longer after each failure. Do not let it try as long as there is no way
 		if (!idle)
@@ -603,7 +718,7 @@ function publish() {
 	fs.writefile(`${DIR}/status.new`, sprintf('%J\n', {
 		wan, current, clock_proven: !!proof, connected: !!(good && t - good < 30), serving: !!serving(), connections: conns,
 		neighbours: keys(neighbours),
-		gates: map(by_distance(), (a) => ({ address: a, hops: known[a].hops, age: t - known[a].seen, bad: !!bad[a] }))
+		gates: map(confirmed(), (a) => ({ address: a, hops: known[a].hops, age: t - known[a].seen, bad: !!bad[a] }))
 	}));
 	fs.rename(`${DIR}/status.new`, `${DIR}/status`);
 }
@@ -622,6 +737,7 @@ let round = 0, tick;
 tick = uloop.timer(1, () => {
 	tick.set(TICK);
 	read_network();
+	check_frozen();
 	if (!tor.sock)
 		tor_connect();
 	if (own) {
@@ -629,10 +745,9 @@ tick = uloop.timer(1, () => {
 		if (SHARE)
 			proxy ??= open_socket(socket.SOCK_STREAM, PORT_PROXY, proxy_accept);
 		// Ask more often while nothing is known, otherwise every 30 seconds
-		if (round % 6 == 0 || !length(known)) {
+		if (round % 6 == 0 || !length(confirmed())) {
 			find_neighbours();
-			for (let a in keys(neighbours))
-				info_send(a, { yggbox: 1, ask: 1 });
+			ask_gates(keys({ ...neighbours, ...known }));
 		}
 		if (current && current != 'direct')
 			info_send(current, { yggbox: 1, ask: 1 });

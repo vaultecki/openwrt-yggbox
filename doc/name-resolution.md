@@ -54,3 +54,5 @@ a possible later option.
   rejects DNS over TLS (port 853).
 - Tor resolves only A, AAAA and PTR, so there are no MX, TXT or SRV records.
 - mDNS stays within the LAN and is not forwarded into the mesh.
+- One device can have at most 40 queries waiting at the same time and send about 100 per second. Beyond that it gets
+  `SERVFAIL` or no answer.

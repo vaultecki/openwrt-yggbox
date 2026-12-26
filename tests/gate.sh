@@ -26,6 +26,8 @@ bad() {
 	[ $fail = 0 ] && for b in $BOXES; do
 		echo "--- $b after $SECONDS s"; cat "$T/$b/tmp/yggbox/status"; tail -n 15 "$T/$b.gate"
 		grep -vE 'Bootstrapped [0-9]{1,2}%|public address' "$T/$b.tor" | tail -n 5
+		ygg "$b" getpeers | grep -E '"(remote|up|address)"'; in_box "$b" ip -6 addr show dev ygg | grep inet6
+		in_box "$b" ubus call network.interface.ygg status | grep -A3 ipv6-address
 	done
 	fail=1
 }

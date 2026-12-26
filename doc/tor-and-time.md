@@ -11,12 +11,17 @@ The service [yggbox-gate](../files/usr/sbin/yggbox-gate) finds a way out for it.
 - **Finding.** Every 30 seconds each box asks its direct mesh neighbours (UDP 9054). They name the gateways they know,
   with distance and age. This way, word of a gateway spreads up to 8 boxes. After 3 minutes without a sign of life
   it is forgotten.
-- **Choosing.** The box's own connection comes first, then the nearest known gateway. The box stays with it until it
+- **Checking.** Neighbours can lie. A gateway only counts once it has confirmed directly that it is one, and only then it
+  is shown and passed on. No neighbour can fill more than its share of the list.
+- **Choosing.** The box's own connection comes first, then the gateway that
+  failed least, and among equals the nearest. Before a switch, all are asked, and only those that answer are considered. The box stays with it until it
   fails, because every switch cuts running connections.
 - **Switching.** What counts is whether Tor actually gets answers. If there are none for 90 seconds, or the gateway
-  itself does not respond for 30 seconds, the next one is tried and the old one is skipped for 10 minutes. If a path
+  itself does not respond for 30 seconds, the next one is tried and the old one is skipped for 10 minutes. Each further failure doubles
+  that, up to 2 hours, and 10 minutes without a failure make up for one. If a path
   silently stops working, this only shows once Tor sends something, so it takes a little longer. A box whose own
   internet connection fails also switches to others this way.
+- **A Tor that hangs.** If the Tor process does not answer for 30 seconds, it is restarted, at most every 10 minutes.
 - **Limits.** At most 100 connections per gateway and 12 per node, no matter which of its addresses it uses. To stop
   sharing your connection, set `share = false` under `[tor]` or switch it off in LuCI.
 
