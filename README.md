@@ -78,5 +78,12 @@ The [trust model](doc/trust-model.md) explains who can do what, and lists the kn
 GPL-2.0-or-later, see [LICENSE](LICENSE). Exception: `files/lib/netifd/proto/yggdrasil.sh` is a modified copy from
 [openwrt/packages](https://github.com/openwrt/packages) and is licensed under GPL-2.0-only.
 
+The images also contain, as separate programs:
+
+- [Yggdrasil](https://github.com/yggdrasil-network/yggdrasil-go), [LGPL-3.0 with a linking exception](https://github.com/yggdrasil-network/yggdrasil-go/blob/v0.5.12/LICENSE)
+- [Tor](https://gitlab.torproject.org/tpo/core/tor/-), [BSD-3-Clause](https://gitlab.torproject.org/tpo/core/tor/-/blob/tor-0.4.9.18/LICENSE)
+- [OpenWrt](https://github.com/openwrt/openwrt) with the Linux kernel, mostly GPL-2.0
+
 Finished images contain many other packages with licenses of their own. If you distribute images, you must meet
-those terms too. For GPL packages, that means making the corresponding source code available.
+those terms too. For GPL packages, that means making the corresponding source code available. The notes of each
+[release](https://github.com/vaultecki/openwrt-yggbox/releases) link to it.

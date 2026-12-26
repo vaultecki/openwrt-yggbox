@@ -22,6 +22,7 @@ available, with the [prerelease 0.0.1](https://github.com/vaultecki/openwrt-yggb
 ## Before the first stable release (0.1.0)
 
 - pass the milestones on hardware
+- offer the source archives of all packages and a list of their licenses with the release
 - check the channel choice against the current rules, see [radio](radio.md)
 
 ## Open questions
