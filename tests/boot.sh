@@ -4,6 +4,7 @@
 # Boots the finished test image in QEMU, three times:
 #   1. first boot   2. with a broken firewall rule   3. cross-check without any lock
 # From before power-on a client keeps trying to get past Tor, and the WAN is recorded.
+# SLOW=1 emulates the CPU, which makes it about as busy as a small router on a cold boot.
 # Needs qemu-system-x86_64, tcpdump and dnsmasq, and /dev/kvm to be quick. Before: ./build.sh test-x86
 set -u
 export LC_ALL=C
@@ -54,7 +55,7 @@ ip netns exec ca python3 $H spray 900 7777 2001:db8::1 198.51.100.1 2>"$T/spray.
 
 gunzip -c build/images/test-x86/*-squashfs-combined.img.gz >"$T/disk.img" 2>/dev/null
 truncate -s '%512' "$T/disk.img"
-accel=tcg; LIMIT=400; [ -w /dev/kvm ] && { accel=kvm; LIMIT=60; }
+accel=tcg; LIMIT=400; [ -w /dev/kvm ] && [ -z "${SLOW:-}" ] && { accel=kvm; LIMIT=60; }
 ip netns exec vm qemu-system-x86_64 -accel $accel -m 512 -smp 2 -nodefaults -display none \
 	-drive "file=$T/disk.img,format=raw,if=virtio" \
 	-netdev tap,id=lan,ifname=lan,script=no,downscript=no -device virtio-net-pci,netdev=lan,mac=$MAC \
@@ -106,6 +107,7 @@ key="$(box 'uci get network.ygg.private_key | sha256sum' | tail -n1)"
 box 'rm /etc/uci-defaults/91-yggbox-wlan' >/dev/null
 box "echo 'chain broken { nonsense }' >/etc/nftables.d/99-own.nft" >/dev/null
 check "second boot, with a broken firewall rule" reboot_box
+check "Yggdrasil's interface is up" wait_for 30 box_is "ifstatus ygg | jsonfilter -e @.up -e @.pending | tr -d '\n'" truefalse
 check "key is still the same" [ -n "$key" -a "$(box 'uci get network.ygg.private_key | sha256sum' | tail -n1)" = "$key" ]
 check "firewall really not loaded" box_is 'nft list table inet fw4 >/dev/null 2>&1 || echo missing' missing
 check "emergency firewall is loaded" box_is 'nft list tables | grep -c "inet yggbox_emergency"' 1

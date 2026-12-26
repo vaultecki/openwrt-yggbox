@@ -1,9 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# yggbox: copy from openwrt/packages (openwrt-25.12, net/yggdrasil 0.5.12-r2), extended on
-# 2026-12-25 with the option "priority" for multicast interfaces and with "public_peers":
-# 0 leaves out all peers that have "public" set.
-
+# yggbox: copy from openwrt/packages (openwrt-25.12, net/yggdrasil 0.5.12-r2), changed:
+# 2026-12-25: option "priority" for multicast interfaces, and "public_peers": 0 leaves out all
+#   peers that have "public" set.
+# 2026-12-26: wait for the TUN device before telling netifd about it, and try unreachable peers
+#   again after a minute at most. Both problems were found and described by Plasmoid77:
+#   https://github.com/Plasmoid77/Yggdrasil-OpenWRT
 
 [ -n "$INCLUDE_ONLY" ] || {
 	. /lib/functions.sh
@@ -26,6 +28,16 @@ proto_yggdrasil_init_config() {
 	proto_config_add_string "jumper_config"
 }
 
+# After failures Yggdrasil waits longer and longer, by default up to 68 minutes. After an outage
+# the box would be cut off from its peers for that long.
+proto_yggdrasil_add_peer() {
+	case "$1" in
+		*[?\&]maxbackoff=*) json_add_string "" "$1";;
+		*\?*) json_add_string "" "$1&maxbackoff=1m";;
+		*) json_add_string "" "$1?maxbackoff=1m";;
+	esac
+}
+
 proto_yggdrasil_setup_peer_if_non_interface() {
 	local peer_config="$1"
 	local peer_address
@@ -36,7 +48,7 @@ proto_yggdrasil_setup_peer_if_non_interface() {
 	config_get_bool peer_public "${peer_config}" "public" 0
 	[ "$peer_public" = 1 ] && [ "$public_peers" = 0 ] && return
 	if [ -z ${peer_interface} ]; then
-		json_add_string "" ${peer_address}
+		proto_yggdrasil_add_peer "${peer_address}"
 	fi;
 }
 
@@ -58,7 +70,7 @@ proto_yggdrasil_setup_peer_if_interface() {
 	config_get peer_interface "${peer_config}" "interface"
 	if [ "${peer_interface}" = "${peer_interface_filter}" ]; then
 		config_get peer_address "${peer_config}" "address"
-		json_add_string "" ${peer_address}
+		proto_yggdrasil_add_peer "${peer_address}"
 	fi;
 }
 
@@ -267,9 +279,26 @@ EOF
 	rm "${ygg_cfg}.1"
 
 	proto_run_command "$config" /usr/sbin/yggdrasil -useconffile "${ygg_cfg}"
+	local address subnet n=0
+	address="$(yggdrasil -useconffile "${ygg_cfg}" -address)"
+	subnet="$(yggdrasil -useconffile "${ygg_cfg}" -subnet)"
+
+	# netifd rejects the update if the device does not exist yet, for example on a busy cold
+	# boot, and the interface would stay pending forever. After a failure, netifd starts over.
+	while [ ! -d "/sys/class/net/${config}" ]; do
+		n=$((n + 1))
+		if [ "$n" -gt 20 ]; then
+			echo "The device ${config} did not appear, trying again"
+			proto_notify_error "$config" NO_DEVICE
+			proto_kill_command "$config"
+			exit 1
+		fi
+		sleep 1
+	done
+
 	proto_init_update "$config" 1
-	proto_add_ipv6_address "$(yggdrasil -useconffile "${ygg_cfg}" -address)" "7"
-	proto_add_ipv6_prefix "$(yggdrasil -useconffile "${ygg_cfg}" -subnet)"
+	proto_add_ipv6_address "$address" "7"
+	proto_add_ipv6_prefix "$subnet"
 	proto_send_update "$config"
 
 	# Start jumper if needed

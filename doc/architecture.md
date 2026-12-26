@@ -21,7 +21,12 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
   and the mesh only allows Yggdrasil peering.
 - **Transparent Tor.** TCP is redirected to Tor's `TransPort`. DNS goes to the box's own resolver, which asks Tor.
 - **Public Yggdrasil peers.** Boxes with a WAN connection use a few by default, so that distant islands find each
-  other. This can be switched off.
+  other. This can be switched off. After an outage, they are tried again every minute at most.
+- **Slow start.** Our copy of [yggdrasil.sh](../files/lib/netifd/proto/yggdrasil.sh) waits until Yggdrasil has created
+  its network device before it reports the interface as ready. The original does not, and on a busy cold boot the
+  interface can then stay pending forever. In case a package update replaces our copy, yggbox-gate restarts an interface
+  that is pending for more than a minute. This problem and the long pauses between attempts to reach a peer were found
+  and described by [Plasmoid77](https://github.com/Plasmoid77/Yggdrasil-OpenWRT).
 
 ## Firewall rules
 
@@ -87,7 +92,7 @@ yggbox adds these programs:
 | Program | Task |
 |---|---|
 | [yggbox-dns](../files/usr/sbin/yggbox-dns) | [resolver](name-resolution.md) for clients |
-| [yggbox-gate](../files/usr/sbin/yggbox-gate) | finds and shares [Tor access](tor-and-time.md) |
+| [yggbox-gate](../files/usr/sbin/yggbox-gate) | finds and shares [Tor access](tor-and-time.md), restarts a stuck Yggdrasil interface |
 | [yggbox-ntp](../files/etc/init.d/yggbox-ntp) | clock and time server, replaces `sysntpd` |
 | [yggbox-update](../files/usr/sbin/yggbox-update) | [signed updates](updates.md) |
 | [yggbox-guard](../files/etc/init.d/yggbox-guard) | emergency firewall if the normal one does not load |

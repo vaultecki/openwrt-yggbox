@@ -6,7 +6,7 @@ The project began with a note, roughly: "I'm in the mood to tinker again. An ima
 As of 26 December 2026, the software for all milestones exists. "Virtual" means tested in [virtual boxes](testing.md).
 **No milestone is
 complete until it has passed on hardware, and so far none has.** The hardware tests start as soon as the devices are
-available, with the [prerelease 0.0.1](https://github.com/vaultecki/openwrt-yggbox/releases/tag/v0.0.1).
+available, with the [prerelease 0.0.2](https://github.com/vaultecki/openwrt-yggbox/releases/tag/v0.0.2).
 
 | # | Milestone | Done when | Status |
 |---|---|---|---|
@@ -28,4 +28,6 @@ available, with the [prerelease 0.0.1](https://github.com/vaultecki/openwrt-yggb
 ## Open questions
 
 - Readable names through ALFIS? Suggestion: later, after measuring how much RAM it needs.
-- Upgrading single packages with `apk` can overwrite our modified Yggdrasil script. Should yggbox prevent that?
+- Upgrading single packages with `apk` can overwrite our modified Yggdrasil script. A stuck interface is then freed by
+  yggbox-gate, but mesh priorities and the switch for public peers stop working. Should yggbox prevent that?
+- Offer the fix for the [slow start](architecture.md) to the OpenWrt package?

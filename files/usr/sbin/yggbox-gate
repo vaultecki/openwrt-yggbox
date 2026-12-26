@@ -34,6 +34,7 @@ const SAME = 3600, DAY = 86400;         // times that far apart count as equal; 
 const TICK = 5000;
 const MAX_AGE = 180, MAX_HOPS = 8, MAX_KNOWN = 32, MAX_SEND = 8;
 const TOR_PATIENCE = 30, TOR_RESTART = 600;     // no answer from Tor's process; pause between restarts
+const STUCK = 60;                       // seconds until Yggdrasil's interface is restarted
 const PROBE = 15;                       // at most one new circuit for testing in this time
 const BLOCK = 600, MAX_BLOCK = 7200;    // skip a gateway after a failure, doubles each time
 const ANSWER = 2000;                    // ms for gateways to answer before choosing one
@@ -43,6 +44,7 @@ const STREAM = socket.SOCK_STREAM | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC;
 const EAGAIN = 11, EINPROGRESS = 115;
 
 let own = null, wan = false;
+let stuck = null;                       // since when Yggdrasil's interface does not get up
 let neighbours = {};                    // address -> true
 let known = {};                         // gateway -> { hops, seen, via }
 let heard = {};                         // gateway -> when it last said itself that it is one
@@ -606,12 +608,22 @@ function find_neighbours() {
 function read_network() {
 	let bus = ubus.connect(), found = false;
 	for (let i in bus?.call('network.interface', 'dump')?.interface ?? []) {
-		if (i.interface == 'ygg')
+		if (i.interface == 'ygg') {
 			own ??= ygg(i['ipv6-address']?.[0]?.address);
+			stuck = i.pending ? stuck ?? now() : null;
+		}
 		else if (i.up)
 			for (let r in i.route ?? [])
 				if (r.mask == 0 && (r.target == '0.0.0.0' || r.target == '::'))
 					found = true;
+	}
+	// If netifd was told about the device too early, it waits forever while Yggdrasil is running.
+	// yggdrasil.sh prevents that, but an update of the package can replace it.
+	if (stuck != null && now() - stuck > STUCK) {
+		log('The Yggdrasil interface is stuck, restarting it');
+		bus.call('network.interface', 'down', { interface: 'ygg' });
+		bus.call('network.interface', 'up', { interface: 'ygg' });
+		stuck = null;
 	}
 	bus?.disconnect();
 	if (found && !wan)

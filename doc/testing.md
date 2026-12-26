@@ -12,7 +12,7 @@ tests/run.sh
 ```
 
 Programs, pages and service files (`files/usr/sbin`, `files/usr/share`, `files/www`, `files/etc/init.d`,
-`files/etc/yggbox`) are taken from the working directory, so changes there need no rebuild. Everything else comes from
+`files/etc/yggbox`, `files/lib/netifd/proto`) are taken from the working directory, so changes there need no rebuild. Everything else comes from
 the image. The exception is `tests/boot.sh`, see below.
 
 | Suite | Checks | Internet |
@@ -21,6 +21,7 @@ the image. The exception is `tests/boot.sh`, see below.
 | `tests/boot.sh` | the image boots in QEMU with all its start scripts, while a client keeps trying to get past Tor and the WAN is recorded from power-on; key survives a reboot; broken firewall rules | no |
 | `tests/tor.sh` | resolver, `.meshname`, `.onion`, browsing through Tor, no leaks at the WAN port | yes |
 | `tests/hostile.sh` | a neighbour that invents gateways, a gateway that fails repeatedly, clients that flood the resolver, a Tor that hangs | no |
+| `tests/slow.sh` | Yggdrasil's device appears late or the first start hangs: the interface comes up all the same; retry pause for peers | no |
 | `tests/gate.sh` | four boxes in a chain, only the outer two with internet: finding gateways, the proxy's limits, time, a broken proxy, a box that disappears | yes |
 | `tests/gate.sh uplink` | the same, but at the end a box loses its internet connection instead | yes |
 | `tests/gate.sh clock` | the outer box hands out a wrong time; wrong clocks are detected and corrected. Needs `gcc` | yes |
@@ -29,6 +30,7 @@ the image. The exception is `tests/boot.sh`, see below.
 
 `tests/boot.sh` needs `qemu-system-x86_64`, `tcpdump` and `dnsmasq`, and access to `/dev/kvm` to be quick (under two
 minutes). It uses the finished image, so every change needs `./build.sh test-x86` first.
+`SLOW=1 tests/boot.sh` emulates the CPU and takes several minutes.
 
 Each line of the output starts with `ok` or `FAIL`, and the exit code is 0 if everything passed. Many
 blocked paths have a counter-check: with the firewall off, the same connection must work, otherwise the test would

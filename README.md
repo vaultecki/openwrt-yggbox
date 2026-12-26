@@ -73,6 +73,12 @@ The [trust model](doc/trust-model.md) explains who can do what, and lists the kn
 | [Hardware](doc/hardware.md) | compatible devices, known OpenWrt bugs |
 | [Roadmap](doc/roadmap.md) | milestones and open questions |
 
+## Thanks
+
+- [Plasmoid77](https://github.com/Plasmoid77/Yggdrasil-OpenWRT) found and described why Yggdrasil sometimes does not come
+  up on OpenWrt after a cold boot, and why it can take over an hour to reach its peers again after an outage. Both are
+  fixed here since 0.0.2.
+
 ## License
 
 GPL-2.0-or-later, see [LICENSE](LICENSE). Exception: `files/lib/netifd/proto/yggdrasil.sh` is a modified copy from

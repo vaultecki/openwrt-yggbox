@@ -110,12 +110,14 @@ unpack() { # unpack the image to $T/<name>
 	# Our own programs and pages from the working directory, so there is no need to rebuild each time
 	cp files/usr/sbin/* "$T/$b/usr/sbin/"
 	cp files/etc/init.d/* "$T/$b/etc/init.d/"; cp files/etc/yggbox/* "$T/$b/etc/yggbox/"
+	cp files/lib/netifd/proto/* "$T/$b/lib/netifd/proto/"
 	cp -r files/usr/share "$T/$b/usr/"; cp -r files/www "$T/$b/"
 	python3 -c 'import render, sys; render.write_translations(sys.argv[1])' "$T/$b/usr/lib/lua/luci/i18n"
 }
 for b in $BOXES; do
 	unpack $b
 	cp "$T/start.sh" "$T/$b/start.sh"
+	! declare -F prepare >/dev/null || prepare "$b"   # changes by the test before the start
 	ip netns exec $b sh -c "mount -t sysfs sysfs '$T/$b/sys' && exec chroot '$T/$b' /bin/sh /start.sh" >"$T/$b.log" 2>&1 &
 done
 ygg() { in_box "$1" yggdrasilctl -json -endpoint=unix:///tmp/yggdrasil/ygg.sock "$2"; }
