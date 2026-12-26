@@ -140,14 +140,23 @@ msgstr "Netz"
 msgid "Direct neighbours"
 msgstr "Direkte Nachbarn"
 
-msgid "Cable"
-msgstr "Kabel"
+msgid "WAN port"
+msgstr "WAN-Anschluss"
+
+msgid "LAN, Wi-Fi"
+msgstr "LAN, WLAN"
+
+msgid "Mesh, 5 GHz"
+msgstr "Mesh, 5 GHz"
+
+msgid "Mesh, 2.4 GHz"
+msgstr "Mesh, 2,4 GHz"
 
 msgid "Box"
 msgstr "Box"
 
-msgid "No neighbour by radio or cable"
-msgstr "Kein Nachbar über Funk oder Kabel"
+msgid "No neighbour found"
+msgstr "Kein Nachbar gefunden"
 
 msgid "Known Tor gateways"
 msgstr "Bekannte Tor-Zugänge"

@@ -594,7 +594,7 @@ function find_neighbours() {
 		done();
 		neighbours = {};
 		for (let p in r?.response?.peers ?? []) {
-			// Only neighbours in the mesh or on the same switch, no public peers from the internet
+			// Only neighbours in the mesh, LAN or on the same switch, no public peers from the internet
 			let a = p.up && match(p.remote ?? '', /\[fe80:/) ? ygg(p.address) : null;
 			if (a)
 				neighbours[a] = true;

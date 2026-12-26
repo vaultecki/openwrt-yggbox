@@ -104,7 +104,7 @@ function status() {
 		if (!p.up || !p.address)
 			continue;
 		// Each path often has two connections, one set up from either side
-		let path = { mesh5g: '5g', mesh2g: '2g' }[m[3]] ?? 'cable';
+		let path = { mesh5g: '5g', mesh2g: '2g', 'br-lan': 'lan' }[m[3]] ?? 'wan';
 		let links = (boxes[p.address] ??= {}), l = links[path];
 		if (!l || p.latency < l.latency)
 			links[path] = { latency: p.latency, priority: p.priority ?? 0, signal: radios[path]?.signal[mac_of(m[1])] };

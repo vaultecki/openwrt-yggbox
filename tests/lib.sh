@@ -24,10 +24,11 @@ in_box() { ip netns exec "$1" chroot "$T/$1" /usr/bin/env PATH=/usr/sbin:/usr/bi
 
 # TOPO=chain: a - b - c - d, only a and d have internet.
 # TOPO=switch: no mesh and no internet, but the WAN ports of a and b and a server (srv) share a switch.
+#   nas and lap are not connected yet.
 # Otherwise: a = b, connected twice.
 BOXES="a b"; NS="a b ca cb wlan inet"
 [ "${TOPO:-}" = chain ] && { BOXES="a b c d"; NS="a b c d ca cb cc cd inet inet2"; }
-[ "${TOPO:-}" = switch ] && NS="a b ca cb srv sw"
+[ "${TOPO:-}" = switch ] && NS="a b ca cb srv sw nas lap"
 for ns in $NS; do ip netns add $ns; ip -n $ns link set lo up; done
 link() { ip link add "$2" netns "$1" type veth peer name "$4" netns "$3"; }
 for b in $BOXES; do link $b eth0 c$b eth0; done
@@ -52,6 +53,7 @@ elif [ "${TOPO:-}" != switch ]; then
 fi
 for c in $NS; do
 	case $c in ?) continue;; esac
+	case $c in nas|lap) continue;; esac     # connected by the test
 	ip -n $c link set eth0 up
 	case $c in inet*)
 		ip -n $c addr add 198.51.100.1/24 dev eth0

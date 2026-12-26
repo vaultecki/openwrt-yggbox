@@ -94,7 +94,7 @@ is "and reports its result" 'Update source not reachable|no update source' get '
 for f in status settings; do
 	is "page $f is served" 'view.extend' ip netns exec ca curl -gs "http://[$ADM]/luci-static/resources/view/yggbox/$f.js"
 done
-is "browser gets the German texts" 'Kein Nachbar über Funk oder Kabel' ip netns exec ca curl -gsLm 10 "http://[$ADM]/cgi-bin/luci/admin/translations/de"
+is "browser gets the German texts" 'Kein Nachbar gefunden' ip netns exec ca curl -gsLm 10 "http://[$ADM]/cgi-bin/luci/admin/translations/de"
 # LuCI silently shows the English text if a translation is missing
 texts() { python3 - <<'P'
 import json, pathlib, re, render

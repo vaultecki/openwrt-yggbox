@@ -6,7 +6,7 @@ protect themselves.
 | Who you meet | What they can do | What protects you |
 |---|---|---|
 | Participant in the Yggdrasil network | contact clients directly, worldwide if public peers are used | only the device's own firewall. NAS boxes, printers and the like do not belong in this network |
-| Neighbour in the mesh or on the same switch | drop or slow down traffic, observe volume and timing | Yggdrasil encrypts what boxes exchange. Against disruption only another path helps |
+| Neighbour in the mesh, in the LAN or Wi-Fi, or on the same switch | drop or slow down traffic, observe volume and timing | Yggdrasil encrypts what boxes exchange. Against disruption only another path helps |
 | Box offering Tor access | see which box has how much Tor traffic and when; report false gateways or distances to attract traffic or lead it nowhere | Tor verifies its relays itself, so the box cannot read along. On failure your box switches. Invented gateways are sorted out because they do not answer. Someone who runs many that answer but lead nowhere can still delay the search |
 | Box providing the time | give boxes without internet access a wrong time | the box compares every time with the signed [Tor directory](tor-and-time.md#time) and ignores what does not fit. Up to a day ahead and about three hours behind go unnoticed. Until Tor has connected for the first time, the box may try a wrong time for about half a minute |
 | Guest using your Tor access | reach Tor relays through the operator's connection | relays only, limited connections, can be switched off. The internet sees the address of a Tor exit |

@@ -83,6 +83,14 @@ set network.ygg_mesh2g.priority='$PRIO_2G'
 delete network.ygg_mesh2g.interface
 add_list network.ygg_mesh2g.interface='mesh2g'
 
+set network.ygg_lan=yggdrasil_ygg_interface
+set network.ygg_lan.beacon='1'
+set network.ygg_lan.listen='1'
+set network.ygg_lan.port='9002'
+set network.ygg_lan.priority='0'
+delete network.ygg_lan.interface
+add_list network.ygg_lan.interface='br-lan'
+
 set network.ygb_from_box=rule
 set network.ygb_from_box.in='loopback'
 set network.ygb_from_box.lookup='main'

@@ -115,8 +115,8 @@ function render(s) {
 	return [
 		section(_('Network'), table(null, net)),
 		section('Tor', table(null, tor)),
-		section(_('Direct neighbours'), table([ _('Ygg address'), _('Cable'), BANDS['5g'], BANDS['2g'] ],
-			s.boxes.map(b => [ b.address, link(b, 'cable'), link(b, '5g'), link(b, '2g') ]), _('No neighbour by radio or cable'))),
+		section(_('Direct neighbours'), table([ _('Ygg address'), _('WAN port'), _('LAN, Wi-Fi'), _('Mesh, 5 GHz'), _('Mesh, 2.4 GHz') ],
+			s.boxes.map(b => [ b.address, link(b, 'wan'), link(b, 'lan'), link(b, '5g'), link(b, '2g') ]), _('No neighbour found'))),
 		section(_('Known Tor gateways'), table([ _('Box'), _('Distance'), _('Last report'), _('State') ],
 			(t?.gates ?? []).map(g => [ g.address, hops(g.hops), _('%d s ago').format(g.age),
 				g.address == t.current ? _('in use') : (g.bad ? _('blocked after a failure') : _('ready')) ]),
