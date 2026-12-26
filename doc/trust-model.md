@@ -13,7 +13,7 @@ protect themselves.
 | Whoever built or published the image | everything the operator can do, on every box with that image, and again with every update | [build the image yourself](building.md), with your own key and update source |
 | Operator of the box you use | see everything that is not encrypted end to end, and change the software | HTTPS, Tor Browser, Yggdrasil on your own device |
 | Another client on the same box | pose as a third client and read or change its traffic with others in the LAN (forged neighbour discovery) | the box prevents clients from posing as the router, but not as each other. HTTPS or SSH between devices, or a direct Yggdrasil connection |
-| Someone within radio range | read the open Wi-Fi, or set up one with the same name but without Tor | the same. The name "yggbox" proves nothing |
+| Someone within radio range | read the open Wi-Fi, or set up one with the same name but without Tor | the same. The name "open_ygg" proves nothing |
 
 **For operators:** guests never reach the internet with the IP address of your connection. LAN and Wi-Fi are not
 forwarded to the WAN, whether or not the radio link is encrypted.

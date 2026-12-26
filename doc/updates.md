@@ -41,6 +41,9 @@ Before the first release:
 Raise `version` in `yggbox.toml` for every release. `./release.py build` then prints the commands for a GitHub
 release. Boxes do not receive prereleases (`--prerelease`).
 
+Versions are plain numbers, a suffix such as `-rc1` is not possible. Prereleases for testing are therefore called 0.0.x, and
+0.1.0 will be the first stable release. That way, test boxes recognise it as newer.
+
 From `local.toml` a release build uses only `[update]`, so your SSH keys do not end up in the image.
 
 **Changing the key:** first publish a version with both the old and the new key in `keys`, and remove the old one later.

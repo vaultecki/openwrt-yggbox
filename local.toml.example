@@ -14,7 +14,7 @@ ssh_keys = [
 
 # Your own Wi-Fi name. Every box may choose its own.
 #[name]
-#ssid = "yggbox-garden"
+#ssid = "open_ygg_garden"
 
 # Careful: mesh ID and channels must be the same across the whole network. A change
 # cuts the box off from everyone who does not follow. Useful for a test network:

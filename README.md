@@ -23,9 +23,10 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
 ```
 
 > [!WARNING]
-> **Hardware tests are still pending.** As of 25 December 2026, no yggbox image has ever been flashed to or booted on
+> **Hardware tests are still pending.** As of 26 December 2026, no yggbox image has ever been flashed to or booted on
 > a real router. The software is implemented and tested in virtual boxes only. Wi-Fi, mesh, radar detection, booting
-> and flashing updates are all unproven. There is no release yet.
+> and flashing updates are all unproven. The
+> [0.0.x releases](https://github.com/vaultecki/openwrt-yggbox/releases) are prereleases for testing.
 >
 > If you try it anyway, use a device you can recover through its bootloader, and do not mount it out of reach. What is
 > missing: [roadmap](doc/roadmap.md).

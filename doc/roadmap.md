@@ -3,7 +3,7 @@
 The project began with a note, roughly: "I'm in the mood to tinker again. An image generator for OpenWrt, WRT1900AC,
 802.11s, Yggdrasil, radvd, Tor. Clients only get out through Yggdrasil or Tor."
 
-As of 25 December 2026, the software for all milestones exists. "Virtual" means tested in [virtual boxes](testing.md).
+As of 26 December 2026, the software for all milestones exists. "Virtual" means tested in [virtual boxes](testing.md).
 **No milestone is
 complete until it has passed on hardware, and so far none has.** The hardware tests start as soon as the devices are
 available.

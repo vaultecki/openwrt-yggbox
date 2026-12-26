@@ -90,7 +90,7 @@ is "version" "$(grep -oP '^version = "\K[^"]+' yggbox.toml | head -n1)" get 's["
 is "update check refused without login" 'Access denied|"result":\[6\]' rpc $NONE yggbox update_check
 is "update check is started" '"result":true' rpc "$SID" yggbox update_check
 sleep 1
-is "and reports its result" 'no update source' get 's["update"]["message"]'
+is "and reports its result" 'Update source not reachable|no update source' get 's["update"]["message"]'
 for f in status settings; do
 	is "page $f is served" 'view.extend' ip netns exec ca curl -gs "http://[$ADM]/luci-static/resources/view/yggbox/$f.js"
 done

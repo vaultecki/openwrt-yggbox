@@ -74,7 +74,7 @@ release 9.10.1; printf x | dd of="$W/image.bin" bs=1 seek=100 conv=notrunc 2>/de
 is "modified image is rejected" '^error .*checksum' up install
 release 9.10.1; head -c 100000 /dev/zero >>"$W/image.bin"
 is "oversized image is rejected" '^error .*downloaded' up install
-release 0.0.9
+release 0.0.0
 is "older version is not installed" '^current' up install
 release 9.10.1 other-device
 is "version without an image for this device" '^current .*not available for this device' up install

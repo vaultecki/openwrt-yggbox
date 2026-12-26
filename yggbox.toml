@@ -1,9 +1,9 @@
 # Settings for the yggbox image. Put your own changes in local.toml.
 
-version = "0.1.0"      # raise for every release
+version = "0.0.1"      # raise for every release, 0.0.x are prereleases for testing
 
 [name]
-ssid = "yggbox"        # name of the client Wi-Fi
+ssid = "open_ygg"      # name of the client Wi-Fi
 mesh_id = "yggbox"     # must be the same everywhere, otherwise boxes do not find each other
 hostname = "yggbox"    # each box appends a few characters of its Yggdrasil key
 
@@ -37,7 +37,8 @@ share = true           # boxes without internet may reach Tor through this conne
 [update]
 # Where boxes look for new images. On GitHub, latest is the newest stable release.
 url = "https://github.com/vaultecki/openwrt-yggbox/releases/latest/download"
-keys = []              # public keys, one must match; no updates without a key
+# Public keys, one must match; no updates without a key
+keys = ["RWStlxyvOrhU+coV6P+XmU8QiQgJ/TqYsD1qHGN9hemiVam2wahdYSgw"]
 auto = false           # true: install at night automatically, otherwise by click in LuCI
 
 [admin]
