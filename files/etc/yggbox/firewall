@@ -223,6 +223,11 @@ config rule 'ygb_mesh_ygg_peering'
 	option dest_port '9002'
 	option target 'ACCEPT'
 
+config include 'ygb_include_guard'
+	option type 'script'
+	option path '/etc/yggbox/guard.sh'
+	option fw4_compatible '1'
+
 config include 'ygb_include_bridge'
 	option type 'nftables'
 	option path '/etc/yggbox/bridge.nft'

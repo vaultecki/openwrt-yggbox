@@ -4,6 +4,7 @@
 """Small counterparts for the tests: proxy to the internet, mDNS device, DNS and NTP queries."""
 import ipaddress
 import os
+import select
 import socket
 import struct
 import sys
@@ -147,6 +148,118 @@ def hold(server, count, *sources):
     print(n)
 
 
+def count(port, seconds):
+    """Counts UDP packets and new TCP connections that arrive on a port."""
+    u = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    u.bind(("::", int(port)))
+    t = socket.create_server(("::", int(port)), family=socket.AF_INET6, backlog=100)
+    end, n = time.time() + float(seconds), 0
+    while time.time() < end:
+        for s in select.select([u, t], [], [], 0.2)[0]:
+            if s is u:
+                s.recv(100)
+            else:
+                s.accept()[0].close()
+            n += 1
+    print(n)
+
+
+def refused(host):
+    """Does UDP to this address fail at once?"""
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.settimeout(2)
+    s.connect((host, 7777))
+    s.send(b"x")
+    try:
+        s.recv(100)
+    except TimeoutError:
+        print("no answer")
+    except OSError:
+        print("refused")
+
+
+def spray(seconds, port, *targets):
+    """Tries to reach the targets directly, by UDP and TCP, about 500 times per second."""
+    end = time.time() + float(seconds)
+    socks = {a: socket.socket(socket.AF_INET6 if ":" in a else socket.AF_INET, socket.SOCK_DGRAM) for a in targets}
+    while time.time() < end:
+        for a, s in socks.items():
+            try:
+                s.sendto(b"leak", (a, int(port)))
+            except OSError:
+                pass
+            c = socket.socket(s.family, socket.SOCK_STREAM)
+            c.setblocking(False)
+            c.connect_ex((a, int(port)))
+            c.close()
+        time.sleep(0.002)
+
+
+def console(serial, listen, log):
+    """Drives the serial console of a virtual machine. Runs one command per connection to "listen"."""
+    c = socket.socket(socket.AF_UNIX)
+    while c.connect_ex(serial):
+        time.sleep(0.1)
+    srv = socket.socket(socket.AF_UNIX)
+    srv.bind(listen)
+    srv.listen(5)
+    out = open(log, "wb", buffering=0)
+    job, buf, n, end, tail, ready = None, b"", 0, 0, b"", False
+    prompt = False
+    while True:
+        for s in select.select([c] + ([srv] if ready and not job else []), [], [], 0.5)[0]:
+            if s is c:
+                data = c.recv(65536)
+                if not data:
+                    return
+                out.write(data)
+                buf += data
+                # Not before the system is up, otherwise the input ends up in the boot menu
+                tail = tail[-100:] + data
+                if b"GRUB" in tail:
+                    ready, tail = False, b""
+                    if job:
+                        job.close()
+                        job = None
+                elif b"activate this console" in tail:
+                    c.sendall(b"\n")
+                    tail = b""
+                    prompt = True
+                elif prompt and (b":~#" in tail or b":/#" in tail):
+                    prompt = False
+                    ready = True
+            else:
+                job = srv.accept()[0]
+                n, buf, end = n + 1, b"", time.time() + 10
+                cmd = job.recv(65536).decode()
+                # The markers are put together by the shell, so the echo of the input does not match
+                c.sendall(f"\n(echo '<<''{n}'; {cmd}\n) 2>/dev/null; echo '>>''{n}'\n".encode())
+        if job and "; reboot" in cmd:
+            job.close()
+            job, ready = None, False
+        if job:
+            a, b = buf.find(b"<<%d" % n), buf.find(b">>%d" % n)
+            if b >= 0 or time.time() > end:
+                try:
+                    if b >= 0:
+                        job.sendall(buf[a + len(b"<<%d" % n):b].replace(b"\r", b"").strip() + b"\n")
+                except OSError:
+                    pass
+                job.close()
+                job = None
+
+
+def sh(path, cmd):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(path)
+    s.sendall(cmd.encode())
+    try:
+        while data := s.recv(65536):
+            sys.stdout.write(data.decode(errors="replace"))
+    except ConnectionResetError:
+        pass
+
+
 def raw(kind, *args):
     """Sends a forged router advertisement or neighbour advertisement from eth0."""
     s = socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6)
@@ -237,4 +350,4 @@ def connect(server, target):
     print(s.recv(100).split(b"\r\n")[0].decode())
 
 
-{"raw": raw, "flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])
+{"console": console, "sh": sh, "count": count, "refused": refused, "spray": spray, "raw": raw, "flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])

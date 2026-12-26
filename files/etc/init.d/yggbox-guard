@@ -1,0 +1,51 @@
+#!/bin/sh /etc/rc.common
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Emergency firewall: a typo in an own rule file is enough for fw4 to load nothing at all, and
+# the administration would be open to everybody. fw4 calls "check" after each attempt.
+# Clients cannot get past Tor even then, see the routing rules in uci-defaults/90-yggbox.
+
+START=19
+EXTRA_COMMANDS="check"
+EXTRA_HELP="	check	Load the emergency firewall if the normal one is missing"
+
+start() { check; }
+stop() { :; }
+
+check() {
+	if nft list table inet fw4 >/dev/null 2>&1; then
+		nft delete table inet yggbox_emergency 2>/dev/null
+		nft delete table bridge yggbox_emergency 2>/dev/null
+		return 0
+	fi
+	. /etc/yggbox/build.conf
+	logger -s -p daemon.err -t yggbox-guard "The firewall did not load, probably because of an own rule. Only administration by cable is open now"
+	nft -f - <<-EOF
+		table inet yggbox_emergency
+		delete table inet yggbox_emergency
+		table bridge yggbox_emergency
+		delete table bridge yggbox_emergency
+		table bridge yggbox_emergency {
+			chain input {
+				type filter hook input priority 0; policy accept;
+				iifname { "ap5g", "ap2g" } meta mark set 0x79670000
+			}
+		}
+		table inet yggbox_emergency {
+			chain input {
+				type filter hook input priority 0; policy drop;
+				iifname "lo" accept
+				ct state established,related accept
+				meta l4proto ipv6-icmp icmpv6 type != echo-request accept
+				udp dport { 68, 546 } accept
+				iifname "br-lan" icmpv6 type echo-request accept
+				iifname "br-lan" meta mark != 0x79670000 tcp dport { 22, 80, 443 } accept
+				iifname "${SINGLE_PORT:-br-lan}" ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport { 22, 80, 443 } meta mark != 0x79670000 accept
+			}
+			chain forward {
+				type filter hook forward priority 0; policy drop;
+			}
+		}
+	EOF
+}

@@ -40,6 +40,12 @@ key="$(uci -q get network.ygg.private_key)"
 [ "${#key}" = 128 ] || exit 1
 pub="$(echo "$key" | cut -c65-128)"
 
+# Second lock behind the firewall, in case that one does not load or is just restarting: only LAN
+# and Yggdrasil are connected with each other. Whatever else the box would have to forward is
+# dropped by the routing. Clients get an answer, so that programs give up quickly, but only if
+# their address is from the LAN: for any other the answer would leave through the WAN.
+# The exceptions only exist while their interface is up. The last entry
+# keeps Yggdrasil addresses from taking the way to the internet while Yggdrasil is down.
 uci -q batch <<EOF
 delete network.globals.ula_prefix
 delete network.lan.ipaddr
@@ -76,6 +82,46 @@ set network.ygg_mesh2g.port='9002'
 set network.ygg_mesh2g.priority='$PRIO_2G'
 delete network.ygg_mesh2g.interface
 add_list network.ygg_mesh2g.interface='mesh2g'
+
+set network.ygb_from_box=rule
+set network.ygb_from_box.in='loopback'
+set network.ygb_from_box.lookup='main'
+set network.ygb_from_box.priority='32700'
+set network.ygb_block=rule
+set network.ygb_block.action='blackhole'
+set network.ygb_block.priority='32705'
+set network.ygb_from_box6=rule6
+set network.ygb_from_box6.in='loopback'
+set network.ygb_from_box6.lookup='main'
+set network.ygb_from_box6.priority='32700'
+set network.ygb_from_lan6=rule6
+set network.ygb_from_lan6.in='lan'
+set network.ygb_from_lan6.dest='200::/7'
+set network.ygb_from_lan6.lookup='main'
+set network.ygb_from_lan6.priority='32701'
+set network.ygb_from_ygg6=rule6
+set network.ygb_from_ygg6.in='ygg'
+set network.ygb_from_ygg6.dest='200::/7'
+set network.ygb_from_ygg6.lookup='main'
+set network.ygb_from_ygg6.priority='32702'
+set network.ygb_refuse6=rule6
+set network.ygb_refuse6.in='lan'
+set network.ygb_refuse6.src='200::/7'
+set network.ygb_refuse6.action='prohibit'
+set network.ygb_refuse6.priority='32703'
+set network.ygb_refuse_ula6=rule6
+set network.ygb_refuse_ula6.in='lan'
+set network.ygb_refuse_ula6.src='$ADMIN_ADDRESS/64'
+set network.ygb_refuse_ula6.action='prohibit'
+set network.ygb_refuse_ula6.priority='32704'
+set network.ygb_block6=rule6
+set network.ygb_block6.action='blackhole'
+set network.ygb_block6.priority='32705'
+set network.ygb_no_ygg6=route6
+set network.ygb_no_ygg6.interface='loopback'
+set network.ygb_no_ygg6.target='200::/7'
+set network.ygb_no_ygg6.type='prohibit'
+set network.ygb_no_ygg6.metric='4000000'
 
 set dhcp.lan.dhcpv4='disabled'
 set dhcp.lan.dhcpv6='server'

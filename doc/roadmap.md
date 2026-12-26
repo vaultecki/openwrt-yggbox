@@ -13,7 +13,7 @@ available.
 | 1 | Mesh test | two boxes, open mesh on both bands next to an access point each, cold start, 24 hours of continuous use; when 5 GHz fails or radar is simulated, traffic continues on 2.4 GHz and returns to 5 GHz | waiting for hardware |
 | 2 | Base image | the box boots, LAN and Wi-Fi work | images build, never booted on a device |
 | 3 | Yggdrasil | clients on two boxes reach each other directly, administration is closed from there | virtual |
-| 4 | Tor and blocking | TCP, DNS and `.onion` go through Tor; a capture at the WAN shows no direct client traffic, not even during boot or with Tor stopped | virtual, except during boot |
+| 4 | Tor and blocking | TCP, DNS and `.onion` go through Tor; a capture at the WAN shows no direct client traffic, not even during boot or with Tor stopped | virtual, including boot in QEMU |
 | 5 | Joining the mesh | boxes peer by radio, over several hops and without a WAN connection; clients find each other by `.meshname` | virtual, without radio |
 | 6 | Tor without WAN | a box without internet access finds a gateway and switches when it fails | virtual |
 | 7 | LuCI page | status and the few settings needed | virtual |

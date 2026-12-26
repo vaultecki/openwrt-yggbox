@@ -43,6 +43,19 @@ Principle: if Tor or Yggdrasil fails, there is no connection rather than a direc
 | LAN | box | IPv6 only: DNS, NTP, DHCPv6 (information only, no addresses), ICMPv6; administration only by cable |
 | Box itself | WAN | needs DHCP, NTP, Tor (also for updates), Yggdrasil peers and DNS to look them up; not restricted further |
 
+There are two locks between clients and the WAN, and either is enough on its own:
+
+- **Firewall**, see the table.
+- **Routing.** Rules in the network configuration (`network.ygb_*`) only let LAN and Yggdrasil reach each other. Anything
+  else the box would have to forward is dropped. This also holds while the firewall restarts, or if it does not load at
+  all because of a mistake in one of your own rules. Additional networks, such as a VPN, therefore need their own `rule6`
+  with a priority below 32700.
+
+If the firewall does not load, [yggbox-guard](../files/etc/init.d/yggbox-guard) sets up a small emergency firewall, so
+that administration does not become reachable from the Wi-Fi, Yggdrasil or the WAN. By cable it still works. The mistake
+is noted in the system log (`logread -e yggbox-guard`). Redirection to Tor is missing in that state, so clients have
+no internet until the mistake is fixed.
+
 If you enable `iperf` under `[test]`, port 5201 is open from Yggdrasil as well. It is meant for the mesh test and off
 by default.
 
@@ -77,5 +90,6 @@ yggbox adds these programs:
 | [yggbox-gate](../files/usr/sbin/yggbox-gate) | finds and shares [Tor access](tor-and-time.md) |
 | [yggbox-ntp](../files/etc/init.d/yggbox-ntp) | clock and time server, replaces `sysntpd` |
 | [yggbox-update](../files/usr/sbin/yggbox-update) | [signed updates](updates.md) |
+| [yggbox-guard](../files/etc/init.d/yggbox-guard) | emergency firewall if the normal one does not load |
 | [yggbox-tor-state](../files/etc/init.d/yggbox-tor-state) | keeps Tor's entry guards across reboots |
 | [status service](../files/usr/share/rpcd/ucode/yggbox) | data for the [LuCI page](administration.md) |

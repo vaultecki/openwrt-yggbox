@@ -4,7 +4,7 @@
 # Two virtual yggboxes (a, b) with a real OpenWrt filesystem in namespaces.
 # Two veth links replace the meshes. Needs no root, but first run:
 #   ./build.sh test-x86
-# Not tested: Wi-Fi, radar, boot process, real hardware.
+# Not tested: Wi-Fi, radar, real hardware. For the boot process see boot.sh.
 set -u
 export LC_ALL=C
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -94,6 +94,7 @@ sysctl -e -p /etc/sysctl.d/10-default.conf >/dev/null 2>&1
 ubusd & sleep 1
 netifd & sleep 4
 fw4 start
+/etc/init.d/yggbox-guard check
 while :; do yggbox-dns fd79:6762:6f78::1 br-lan 5; sleep 1; done &
 odhcpd & rpcd &
 uhttpd -f -h /www -p '[::]:80' -u /ubus -x /cgi-bin -T 60 -t 60 &
@@ -108,6 +109,7 @@ unpack() { # unpack the image to $T/<name>
 	mount --rbind /proc "$T/$b/proc"
 	# Our own programs and pages from the working directory, so there is no need to rebuild each time
 	cp files/usr/sbin/* "$T/$b/usr/sbin/"
+	cp files/etc/init.d/* "$T/$b/etc/init.d/"; cp files/etc/yggbox/* "$T/$b/etc/yggbox/"
 	cp -r files/usr/share "$T/$b/usr/"; cp -r files/www "$T/$b/"
 	python3 -c 'import render, sys; render.write_translations(sys.argv[1])' "$T/$b/usr/lib/lua/luci/i18n"
 }

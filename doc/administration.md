@@ -43,6 +43,7 @@ The regular LuCI interface remains available for advanced users. It can change a
 - Files: [status service](../files/usr/share/rpcd/ucode/yggbox) and
   [pages](../files/www/luci-static/resources/view/yggbox/)
 - Your own firewall rules go into `/etc/config/firewall` or LuCI. Sections named `ygb_*` belong to yggbox and are
-  replaced by every update.
+  replaced by every update. If a mistake keeps the firewall from loading, clients are offline, but administration by
+  cable still works, see [architecture](architecture.md#firewall-rules).
 - Your own Tor settings go into files in `/etc/tor/torrc.d/`.
 - See [updates](updates.md#what-survives-an-update) for what is kept.

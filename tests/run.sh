@@ -31,7 +31,29 @@ ip -n inet -6 neigh flush dev eth0
 check "but neighbour discovery on the WAN works" sh -c "ip netns exec inet ping -6 -c1 -W1 2001:db8::2; ip -n inet -6 neigh show 2001:db8::2 | grep lladdr"
 deny "WAN cannot reach clients" ip netns exec inet ping -6 -c1 -W1 "$A"
 
-# Cross-check: with the firewall open, the same connections must work
+# The second lock: nothing gets out while the firewall restarts or if it does not load
+quick="$(ip netns exec ca python3 "$H" refused 2001:db8::1)"
+check "client is refused at once, without waiting ($quick)" [ "$quick" = refused ]
+leaks() { # command on box a while a client keeps trying to get out
+	ip netns exec inet python3 "$H" count 7777 5 >"$T/leaks" & local w=$!
+	ip netns exec ca python3 "$H" spray 4 7777 2001:db8::1 198.51.100.1 &
+	sleep 1; in_box a sh -c "$1" >/dev/null 2>&1; wait $w; n="$(cat "$T/leaks")"
+}
+restart='fw4 flush; fw4 start'
+leaks "$restart; sleep 1; $restart"; check "nothing leaks while the firewall restarts ($n)" [ "$n" = 0 ]
+echo 'chain broken { nonsense }' >"$T/a/etc/nftables.d/99-own.nft"
+leaks "$restart"; check "nothing leaks if the firewall does not load ($n)" [ "$n" = 0 ]
+deny "really not loaded" ip netns exec a nft list table inet fw4
+deny "then no administration from the Wi-Fi" C wlan "http://[$ADM]/"
+deny "nor from the Ygg network" C cb "http://[$(in_box a ip -6 addr show dev ygg | grep -oP 'inet6 \K2[0-9a-f]{2}:[0-9a-f:]+' | head -n1)]/"
+deny "nor from the WAN" C inet "http://[2001:db8::2]/"
+deny "nor from the WAN by IPv4" C inet "http://198.51.100.2/"
+check "but by cable" C ca "http://[$ADM]/"
+rm "$T/a/etc/nftables.d/99-own.nft"; in_box a sh -c "$restart" >/dev/null 2>&1
+deny "afterwards the emergency firewall is gone" ip netns exec a nft list table inet yggbox_emergency
+
+# Cross-check: with both locks open, the same connections must work
+for i in 32703 32704 32705; do ip netns exec a ip -6 rule del pref $i; done; ip netns exec a ip -4 rule del pref 32705
 ip netns exec a nft delete table ip6 yggbox_tor
 ip netns exec a nft insert rule inet fw4 forward accept
 ip netns exec a nft insert rule inet fw4 input accept
@@ -40,7 +62,9 @@ check "cross-check: without firewall the client would reach the WAN (IPv6)" C ca
 check "cross-check: without firewall the client would reach the WAN (IPv4)" C ca "http://198.51.100.1:8000/"
 check "cross-check: without firewall a ping would reach the WAN" ip netns exec ca ping -6 -c1 -W1 2001:db8::1
 check "cross-check: without firewall the WAN would reach the client" ip netns exec inet ping -6 -c1 -W1 "$A"
-in_box a fw4 restart >/dev/null 2>&1
+ip netns exec a nft delete table inet fw4
+leaks true; check "cross-check: without both locks packets would leak ($n)" [ "$n" -gt 100 ]
+in_box a sh -c "ip -6 rule add pref 32705 table 78; ip -4 rule add pref 32705 table 78; ip -6 route add prohibit default table 78; ip -4 route add prohibit default table 78; $restart" >/dev/null 2>&1
 deny "blocked again after restarting the firewall" C ca "http://[2001:db8::1]:8000/"
 check "forwarding is on (blocking tests are meaningful)" sh -c "! grep -q 'forwarding is off' $T/a.log"
 # A client on the same LAN poses as the router
