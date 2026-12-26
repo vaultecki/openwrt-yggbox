@@ -81,7 +81,7 @@ GPL-2.0-or-later, see [LICENSE](LICENSE). Exception: `files/lib/netifd/proto/ygg
 The images also contain, as separate programs:
 
 - [Yggdrasil](https://github.com/yggdrasil-network/yggdrasil-go), [LGPL-3.0 with a linking exception](https://github.com/yggdrasil-network/yggdrasil-go/blob/v0.5.12/LICENSE)
-- [Tor](https://gitlab.torproject.org/tpo/core/tor/-), [BSD-3-Clause](https://gitlab.torproject.org/tpo/core/tor/-/blob/tor-0.4.9.18/LICENSE)
+- [Tor](https://gitlab.torproject.org/tpo/core/tor), [BSD-3-Clause](https://gitlab.torproject.org/tpo/core/tor/-/blob/tor-0.4.9.18/LICENSE)
 - [OpenWrt](https://github.com/openwrt/openwrt) with the Linux kernel, mostly GPL-2.0
 
 Finished images contain many other packages with licenses of their own. If you distribute images, you must meet
