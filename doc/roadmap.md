@@ -25,6 +25,24 @@ available, with the [prerelease 0.0.3](https://github.com/vaultecki/openwrt-yggb
 - offer the source archives of all packages and a list of their licenses with the release
 - check the channel choice against the current rules, see [radio](radio.md)
 
+## After the first hardware tests
+
+Both ideas come from [YggMesh](https://github.com/ed-asriyan/YggMesh), a related project under the MIT license. If we use
+its code, its copyright notice has to be kept.
+
+- **Internet connection over USB tethering.** A phone at the USB port as an uplink, for boxes without a cable connection.
+  This needs USB network drivers for Android and iPhone in the image, and a WAN interface that appears when a phone is
+  plugged in. The new interface must be behind the same locks as the WAN port, so that nothing gets past Tor. Only for
+  devices with a USB port, which the Cudy does not have.
+- **Choosing public peers automatically.** So far the image contains a fixed list. YggMesh fetches lists of public peers
+  from several servers, keeps those that a majority of them reports, measures their response times and uses the fastest.
+  Peers that fail are replaced while Yggdrasil keeps running, so the mesh stays connected. To be decided for yggbox:
+  - Fetch the lists through Tor? The box needs a connection to Tor first, but the servers would not see its address.
+  - Measuring contacts many peers directly, and each of them sees the operator's IP address. Perhaps measure only a few
+    chosen at random.
+  - The fixed list should stay as a fallback, so that the network does not depend on these servers.
+  - Switching off public peers has to switch this off as well.
+
 ## Open questions
 
 - Readable names through ALFIS? Suggestion: later, after measuring how much RAM it needs.
