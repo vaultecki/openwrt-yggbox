@@ -287,8 +287,8 @@ msgstr "Installiert signierte Updates nachts von selbst, die Box startet dabei n
 msgid "Transmit power"
 msgstr "Sendeleistung"
 
-msgid "Applies to mesh and Wi-Fi together. The box never exceeds the limit for your country."
-msgstr "Gilt für Mesh und WLAN zusammen. Mehr als im Land erlaubt lässt die Box nicht zu."
+msgid "Applies to mesh and Wi-Fi together. The box does not know its antenna: set the limit for your country minus the antenna gain."
+msgstr "Gilt für Mesh und WLAN gemeinsam. Die Box kennt ihre Antenne nicht: Grenzwert des Landes minus Antennengewinn einstellen."
 
 msgid "highest allowed"
 msgstr "höchste erlaubte"

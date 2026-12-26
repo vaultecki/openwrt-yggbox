@@ -6,7 +6,7 @@ The project began with a note, roughly: "I'm in the mood to tinker again. An ima
 As of 26 December 2026, the software for all milestones exists. "Virtual" means tested in [virtual boxes](testing.md).
 **No milestone is
 complete until it has passed on hardware, and so far none has.** The hardware tests start as soon as the devices are
-available, with the [prerelease 0.0.3](https://github.com/vaultecki/openwrt-yggbox/releases/tag/v0.0.3).
+available, with the [prerelease 0.0.4](https://github.com/vaultecki/openwrt-yggbox/releases/tag/v0.0.4).
 
 | # | Milestone | Done when | Status |
 |---|---|---|---|
@@ -23,7 +23,8 @@ available, with the [prerelease 0.0.3](https://github.com/vaultecki/openwrt-yggb
 
 - pass the milestones on hardware
 - offer the source archives of all packages and a list of their licenses with the release
-- check the channel choice against the current rules, see [radio](radio.md)
+- clarify whether a fixed channel is allowed in the radar range, see [radio](radio.md#rules-in-germany)
+- find out on hardware whether the driver takes the antenna gain into account
 
 ## After the first hardware tests
 
@@ -48,8 +49,7 @@ its code, its copyright notice has to be kept.
 - Readable names through ALFIS? Suggestion: later, after measuring how much RAM it needs.
 - Upgrading single packages with `apk` can overwrite our modified Yggdrasil script. A stuck interface is then freed by
   yggbox-gate, but mesh priorities and the switch for public peers stop working. Should yggbox prevent that?
-- What happens when a device moves between boxes without noticing, since all of them use the same Wi-Fi name? In the
-  virtual test it kept the network of the old box for up to 90 minutes and could not reach that box's clients until it
-  reconnected. To be tried with real phones and laptops. Possibly the lifetimes in the router advertisements have to be
-  shorter.
+- Do real phones and laptops [move between boxes](architecture.md) as smoothly as the client in the virtual test? To be
+  tried with two boxes. Clients of the previous box stay unreachable for up to six minutes, because the device still takes
+  them for local.
 - Offer the fix for the [slow start](architecture.md) to the OpenWrt package?

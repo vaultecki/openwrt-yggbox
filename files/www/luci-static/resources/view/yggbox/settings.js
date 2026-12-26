@@ -90,7 +90,7 @@ return view.extend({
 			m = new form.Map('wireless');
 			radios.forEach((r, i) => {
 				s = m.section(form.NamedSection, r['.name'], 'wifi-device', i ? null : _('Transmit power'),
-					i ? null : _('Applies to mesh and Wi-Fi together. The box never exceeds the limit for your country.'));
+					i ? null : _('Applies to mesh and Wi-Fi together. The box does not know its antenna: set the limit for your country minus the antenna gain.'));
 				o = s.option(form.Value, 'txpower', ({ '5g': _('5 GHz'), '2g': _('2.4 GHz') }[r.band] ?? r['.name']) + ', dBm');
 				o.datatype = 'range(1,30)';
 				o.placeholder = _('highest allowed');
