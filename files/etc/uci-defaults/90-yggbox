@@ -196,6 +196,19 @@ set firewall.ygb_mgmt_wan.target='ACCEPT'
 EOF
 fi
 
+# Boxes and servers on the same switch find each other, even if it has no internet connection.
+# The cable is preferred over radio.
+wan="$(uci -q get network.wan.device)"
+uci -q delete network.ygg_wan
+[ -z "$wan" ] || uci -q batch <<EOF
+set network.ygg_wan=yggdrasil_ygg_interface
+set network.ygg_wan.beacon='1'
+set network.ygg_wan.listen='1'
+set network.ygg_wan.port='9002'
+set network.ygg_wan.priority='0'
+add_list network.ygg_wan.interface='$wan'
+EOF
+
 if [ "$TEST_IPERF" = 1 ]; then
 	uci -q batch <<EOF
 set firewall.ygb_test_iperf=rule

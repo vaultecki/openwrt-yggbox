@@ -14,12 +14,12 @@ country = "DE"
 [radio.5g]
 channel = 100
 width = 80
-priority = 0           # lower = preferred
+priority = 1           # lower = preferred if boxes have several links, cable is 0
 
 [radio.2g]
 channel = 1
 width = 20
-priority = 1
+priority = 2
 
 [yggdrasil]
 public_peers = true    # only matters for boxes with a WAN connection

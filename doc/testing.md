@@ -18,6 +18,7 @@ the image. The exception is `tests/boot.sh`, see below.
 | Suite | Checks | Internet |
 |---|---|---|
 | `tests/run.sh` | peering over both meshes, reachability between clients, all blocked paths including from the WAN, no leaks while the firewall restarts or does not load, rate limits, a client posing as the router, failure of the 5 GHz mesh | no |
+| `tests/switch.sh` | two boxes and a server with Yggdrasil on one switch, without internet, DHCP or mesh: they find each other and clients reach the server; cable preferred, mesh takes over when it is unplugged | no |
 | `tests/boot.sh` | the image boots in QEMU with all its start scripts, while a client keeps trying to get past Tor and the WAN is recorded from power-on; key survives a reboot; broken firewall rules | no |
 | `tests/tor.sh` | resolver, `.meshname`, `.onion`, browsing through Tor, no leaks at the WAN port | yes |
 | `tests/hostile.sh` | a neighbour that invents gateways, a gateway that fails repeatedly, clients that flood the resolver, a Tor that hangs | no |

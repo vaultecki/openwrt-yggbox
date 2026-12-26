@@ -67,7 +67,7 @@ is "status refused without login" 'Access denied|"result":\[6\]' rpc $NONE yggbo
 get() { rpc "$SID" yggbox status | python3 -c 'import json,sys
 s=json.load(sys.stdin)["result"][1]; print(eval(sys.argv[1]))' "$1"; }
 is "own address" "^$(in_box a yggdrasilctl -json -endpoint=unix:///tmp/yggdrasil/ygg.sock getself | grep -oP '"address": "\K[^"]+')$" get 's["address"]'
-is "neighbour with signal and both bands" "^$BOXB -61 0 1$" get '"%s %s %s %s" % (s["boxes"][0]["address"], s["boxes"][0]["links"]["5g"]["signal"], s["boxes"][0]["links"]["5g"]["priority"], s["boxes"][0]["links"]["2g"]["priority"])'
+is "neighbour with signal and both bands" "^$BOXB -61 1 2$" get '"%s %s %s %s" % (s["boxes"][0]["address"], s["boxes"][0]["links"]["5g"]["signal"], s["boxes"][0]["links"]["5g"]["priority"], s["boxes"][0]["links"]["2g"]["priority"])'
 is "channel and deviation from it" '^100 100 80 1 6$' get '"%s %s %s %s %s" % tuple(s["radios"][b][k] for b,k in [("5g","channel"),("5g","active"),("5g","width"),("2g","channel"),("2g","active")])'
 is "no radar" False get 's["radios"]["5g"]["radar"]'
 echo unavailable >"$T/a/tmp/dfs"
@@ -94,7 +94,7 @@ is "and reports its result" 'Update source not reachable|no update source' get '
 for f in status settings; do
 	is "page $f is served" 'view.extend' ip netns exec ca curl -gs "http://[$ADM]/luci-static/resources/view/yggbox/$f.js"
 done
-is "browser gets the German texts" 'Keine Box in Funkreichweite' ip netns exec ca curl -gsLm 10 "http://[$ADM]/cgi-bin/luci/admin/translations/de"
+is "browser gets the German texts" 'Kein Nachbar über Funk oder Kabel' ip netns exec ca curl -gsLm 10 "http://[$ADM]/cgi-bin/luci/admin/translations/de"
 # LuCI silently shows the English text if a translation is missing
 texts() { python3 - <<'P'
 import json, pathlib, re, render

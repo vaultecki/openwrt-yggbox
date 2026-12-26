@@ -27,7 +27,7 @@ that of the browser: English, or German through [po/de.po](../po/de.po).
 
 | Status | Settings |
 |---|---|
-| neighbours per band with signal and active path | name of the box |
+| neighbours by cable and per band, with signal and active path | name of the box |
 | the box's Yggdrasil address, network and Meshname | internet connection: DHCP, PPPoE, static or none |
 | Tor: ready or not, path in use, clock checked or not, known gateways | public Yggdrasil peers on/off |
 | radio: channel, radar block, wrong channel | share Tor access on/off |

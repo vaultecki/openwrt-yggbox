@@ -24,6 +24,7 @@ table netdev t {
 		type filter hook ingress device eth0 priority 0; policy accept;
 		ether type arp accept
 		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, mld2-listener-report } accept
+		ip6 saddr fe80::/10 ip6 daddr ff02::114 udp dport 9001 accept comment "Yggdrasil looks for neighbours"
 		tcp dport 3128 accept
 		counter name leak log prefix "leak "
 	}

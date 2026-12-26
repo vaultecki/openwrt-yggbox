@@ -223,6 +223,26 @@ config rule 'ygb_mesh_ygg_peering'
 	option dest_port '9002'
 	option target 'ACCEPT'
 
+# The same for boxes and servers on the same switch as the WAN port. Link-local addresses do not
+# get past a router, so this is not open to the internet.
+config rule 'ygb_wan_ygg_discovery'
+	option name 'WAN-Ygg-Discovery'
+	option src 'wan'
+	option family 'ipv6'
+	option proto 'udp'
+	option src_ip 'fe80::/10'
+	option dest_port '9001'
+	option target 'ACCEPT'
+
+config rule 'ygb_wan_ygg_peering'
+	option name 'WAN-Ygg-Peering'
+	option src 'wan'
+	option family 'ipv6'
+	option proto 'tcp'
+	option src_ip 'fe80::/10'
+	option dest_port '9002'
+	option target 'ACCEPT'
+
 config include 'ygb_include_guard'
 	option type 'script'
 	option path '/etc/yggbox/guard.sh'

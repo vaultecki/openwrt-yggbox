@@ -64,13 +64,13 @@ function radioState(r) {
 	return _('running');
 }
 
-function link(box, band) {
-	const l = box.links[band];
+function link(box, path) {
+	const l = box.links[path];
 	if (!l)
 		return '–';
-	const other = box.links[band == '5g' ? '2g' : '5g'];
+	const others = Object.keys(box.links).filter(p => p != path).map(p => box.links[p]);
 	const text = (l.signal != null ? '%d dBm, '.format(l.signal) : '') + ms(l.latency);
-	return !other || l.priority < other.priority ? [ E('strong', {}, [ text + ' ' + _('(active)') ]) ] : text;
+	return others.every(o => l.priority < o.priority) ? [ E('strong', {}, [ text + ' ' + _('(active)') ]) ] : text;
 }
 
 function install(version) {
@@ -115,8 +115,8 @@ function render(s) {
 	return [
 		section(_('Network'), table(null, net)),
 		section('Tor', table(null, tor)),
-		section(_('Neighbouring boxes in the mesh'), table([ _('Box'), BANDS['5g'], BANDS['2g'] ],
-			s.boxes.map(b => [ b.address, link(b, '5g'), link(b, '2g') ]), _('No box within radio range'))),
+		section(_('Direct neighbours'), table([ _('Ygg address'), _('Cable'), BANDS['5g'], BANDS['2g'] ],
+			s.boxes.map(b => [ b.address, link(b, 'cable'), link(b, '5g'), link(b, '2g') ]), _('No neighbour by radio or cable'))),
 		section(_('Known Tor gateways'), table([ _('Box'), _('Distance'), _('Last report'), _('State') ],
 			(t?.gates ?? []).map(g => [ g.address, hops(g.hops), _('%d s ago').format(g.age),
 				g.address == t.current ? _('in use') : (g.bad ? _('blocked after a failure') : _('ready')) ]),

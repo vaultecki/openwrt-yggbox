@@ -8,7 +8,7 @@ The service [yggbox-gate](../files/usr/sbin/yggbox-gate) finds a way out for it.
 
 - **A gateway** is a box whose Tor runs over its own internet connection. On its Yggdrasil address it offers a proxy
   that only connects to Tor relays from the current directory. It is not general internet access.
-- **Finding.** Every 30 seconds each box asks its direct mesh neighbours (UDP 9054). They name the gateways they know,
+- **Finding.** Every 30 seconds each box asks its direct neighbours (UDP 9054). They name the gateways they know,
   with distance and age. This way, word of a gateway spreads up to 8 boxes. After 3 minutes without a sign of life
   it is forgotten.
 - **Checking.** Neighbours can lie. A gateway only counts once it has confirmed directly that it is one, and only then it

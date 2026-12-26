@@ -22,7 +22,7 @@ and decides which path to use.
   [hardware](hardware.md#known-bugs-in-openwrt-2512).
 - **The country code** is mandatory. Without it, channels, power and radar detection are wrong. Default: `DE`.
 - **Priority.** Between two links to the same neighbour, Yggdrasil picks the one with the lower `Priority`: 0 for
-  5 GHz, 1 for 2.4 GHz. When 5 GHz failed in the virtual test, switching took about 6 seconds. OpenWrt's Yggdrasil
+  a cable at the WAN port, 1 for 5 GHz, 2 for 2.4 GHz. When 5 GHz failed in the virtual test, switching took about 6 seconds. OpenWrt's Yggdrasil
   script does not pass on `Priority` for multicast, so the image ships an extended copy.
 - **The price:** mesh and clients share airtime on both bands. Throughput drops with every hop on the same channel.
 

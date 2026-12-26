@@ -2,7 +2,7 @@
 
 ```
 client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ────────> Yggdrasil ──┬─ 802.11s ──> other boxes
-                               │                                └─ WAN ──────> public peers
+                               │                                └─ WAN ──────> same switch, public peers
                                ├─ other TCP, DNS ─> Tor ──────── WAN or another box
                                └─ anything else ──> rejected
 ```
@@ -13,13 +13,18 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
   advertisement.
 - **No IPv4 for clients.** Wired LAN and Wi-Fi are IPv6 only. IPv4 exists only on the WAN port. Tor reaches
   IPv4-only destinations for the client, see [name resolution](name-resolution.md).
-- **Moving around.** A client that switches to another box gets a new address. To keep a fixed one, run Yggdrasil
-  on the device itself and peer with the box. Its `200::/8` address then moves along.
+- **Moving around.** A client that switches to another box gets a new address. A device that runs Yggdrasil itself would
+  keep its own, but it cannot peer with the box from the LAN or Wi-Fi: the box accepts peers from the mesh and at its
+  WAN port only.
 - **Open client Wi-Fi.** No password and the same network name everywhere. Anyone nearby can read traffic that
   applications do not encrypt themselves.
 - **Open mesh.** A shared mesh password makes no sense in a network anyone may join. Yggdrasil encrypts end to end,
   and the mesh only allows Yggdrasil peering.
 - **Transparent Tor.** TCP is redirected to Tor's `TransPort`. DNS goes to the box's own resolver, which asks Tor.
+- **Same switch.** Boxes whose WAN ports are connected to the same network, for example the switch of a building, also
+  find each other there, and so does a server that runs Yggdrasil with multicast enabled, which is its default. This
+  needs neither internet nor DHCP, only a switch that lets its ports talk to each other. The cable is preferred over
+  radio. It does not work past a router, or if the WAN port uses PPPoE.
 - **Public Yggdrasil peers.** Boxes with a WAN connection use a few by default, so that distant islands find each
   other. This can be switched off. After an outage, they are tried again every minute at most.
 - **Slow start.** Our copy of [yggdrasil.sh](../files/lib/netifd/proto/yggdrasil.sh) waits until Yggdrasil has created
@@ -45,6 +50,7 @@ Principle: if Tor or Yggdrasil fails, there is no connection rather than a direc
 | Yggdrasil | box | closed except ICMPv6, DNS for the box's own names, NTP and [Tor access](tor-and-time.md) (UDP 9054, TCP 9055). These services have [rate limits](../files/etc/yggbox/limit.nft) per node and in total; no administration |
 | Yggdrasil, LAN | WAN through the box | closed |
 | Mesh | box | only what Yggdrasil needs for peering |
+| WAN | box | Yggdrasil peering from link-local addresses, that is from the same network segment only; DHCP, the ICMPv6 that IPv6 needs, IPv4 ping. On devices with a single port also administration over IPv4 |
 | LAN | box | IPv6 only: DNS, NTP, DHCPv6 (information only, no addresses), ICMPv6; administration only by cable |
 | Box itself | WAN | needs DHCP, NTP, Tor (also for updates), Yggdrasil peers and DNS to look them up; not restricted further |
 

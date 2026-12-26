@@ -96,17 +96,18 @@ function status() {
 	for (let band in [ '5g', '2g' ])
 		radios[band] = radio(band, uci);
 	for (let p in ask_ygg('getpeers')?.peers ?? []) {
-		let m = match(p.remote ?? '', /\[(fe80:[0-9a-f:]+)%(25)?mesh(5g|2g)\]/);
+		let m = match(p.remote ?? '', /\[(fe80:[0-9a-f:]+)%(25)?([A-Za-z0-9_.-]+)\]/);
 		if (!m) {
 			push(peers, { remote: replace(p.remote ?? '', /\?.*$/, ''), up: !!p.up, latency: p.latency });
 			continue;
 		}
 		if (!p.up || !p.address)
 			continue;
-		// Each band often has two connections, one set up from either side
-		let links = (boxes[p.address] ??= {}), l = links[m[3]];
+		// Each path often has two connections, one set up from either side
+		let path = { mesh5g: '5g', mesh2g: '2g' }[m[3]] ?? 'cable';
+		let links = (boxes[p.address] ??= {}), l = links[path];
 		if (!l || p.latency < l.latency)
-			links[m[3]] = { latency: p.latency, priority: p.priority ?? 0, signal: radios[m[3]].signal[mac_of(m[1])] };
+			links[path] = { latency: p.latency, priority: p.priority ?? 0, signal: radios[path]?.signal[mac_of(m[1])] };
 	}
 	for (let band in radios)
 		delete radios[band].signal;

@@ -30,4 +30,6 @@ available, with the [prerelease 0.0.2](https://github.com/vaultecki/openwrt-yggb
 - Readable names through ALFIS? Suggestion: later, after measuring how much RAM it needs.
 - Upgrading single packages with `apk` can overwrite our modified Yggdrasil script. A stuck interface is then freed by
   yggbox-gate, but mesh priorities and the switch for public peers stop working. Should yggbox prevent that?
+- Let devices in the LAN peer with the box? A device with its own Yggdrasil would keep its address when it moves to
+  another box, and could reach the mesh without internet access.
 - Offer the fix for the [slow start](architecture.md) to the OpenWrt package?

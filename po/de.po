@@ -137,14 +137,17 @@ msgstr "wird nicht angeboten"
 msgid "Network"
 msgstr "Netz"
 
-msgid "Neighbouring boxes in the mesh"
-msgstr "Nachbarboxen im Mesh"
+msgid "Direct neighbours"
+msgstr "Direkte Nachbarn"
+
+msgid "Cable"
+msgstr "Kabel"
 
 msgid "Box"
 msgstr "Box"
 
-msgid "No box within radio range"
-msgstr "Keine Box in Funkreichweite"
+msgid "No neighbour by radio or cable"
+msgstr "Kein Nachbar über Funk oder Kabel"
 
 msgid "Known Tor gateways"
 msgstr "Bekannte Tor-Zugänge"

@@ -4,7 +4,7 @@
 //
 // Finds a way to Tor and to a clock for boxes without an internet connection.
 //
-// Each box asks its direct mesh neighbours which gateways they know and passes the
+// Each box asks its direct neighbours which gateways they know and passes the
 // answers on. A gateway is a box with an internet connection and a working Tor. It
 // offers a proxy that only connects to known Tor relays, and its time. It cannot
 // read along, it only sees encrypted Tor traffic.
@@ -594,7 +594,7 @@ function find_neighbours() {
 		done();
 		neighbours = {};
 		for (let p in r?.response?.peers ?? []) {
-			// Only neighbours in the mesh, no public peers from the internet
+			// Only neighbours in the mesh or on the same switch, no public peers from the internet
 			let a = p.up && match(p.remote ?? '', /\[fe80:/) ? ygg(p.address) : null;
 			if (a)
 				neighbours[a] = true;

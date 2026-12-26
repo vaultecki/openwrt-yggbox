@@ -17,7 +17,7 @@ Flash a box, put it up, and it joins: boxes find each other over a wireless mesh
 
 ```
 client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ────────> Yggdrasil ──┬─ 802.11s ──> other boxes
-                               │                                └─ WAN ──────> public peers
+                               │                                └─ WAN ──────> same switch, public peers
                                ├─ other TCP, DNS ─> Tor ──────── WAN or another box
                                └─ anything else ──> rejected
 ```
@@ -65,6 +65,7 @@ The [trust model](doc/trust-model.md) explains who can do what, and lists the kn
 | [Radio](doc/radio.md) | mesh on two bands, channels, radar detection |
 | [Name resolution](doc/name-resolution.md) | `.meshname`, `.onion`, Tor as IPv6-to-IPv4 translator |
 | [Tor and time without internet access](doc/tor-and-time.md) | how boxes find and share access |
+| [Applications](doc/applications.md) | what to use the network for, preparing for an outage |
 | [Trust model](doc/trust-model.md) | threats, logging, limits |
 | [Administration](doc/administration.md) | access, the LuCI page |
 | [Updates](doc/updates.md) | signed releases, what survives an update |

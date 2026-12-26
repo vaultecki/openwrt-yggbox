@@ -22,19 +22,30 @@ check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "
 deny() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then bad "$d"; else ok "$d"; fi; }
 in_box() { ip netns exec "$1" chroot "$T/$1" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin ${PRELOAD:+LD_PRELOAD=$PRELOAD} "${@:2}"; }
 
-# TOPO=chain: a - b - c - d, only a and d have internet. Otherwise: a = b, connected twice.
+# TOPO=chain: a - b - c - d, only a and d have internet.
+# TOPO=switch: no mesh and no internet, but the WAN ports of a and b and a server (srv) share a switch.
+# Otherwise: a = b, connected twice.
 BOXES="a b"; NS="a b ca cb wlan inet"
 [ "${TOPO:-}" = chain ] && { BOXES="a b c d"; NS="a b c d ca cb cc cd inet inet2"; }
+[ "${TOPO:-}" = switch ] && NS="a b ca cb srv sw"
 for ns in $NS; do ip netns add $ns; ip -n $ns link set lo up; done
 link() { ip link add "$2" netns "$1" type veth peer name "$4" netns "$3"; }
 for b in $BOXES; do link $b eth0 c$b eth0; done
-link a mesh5g b mesh5g
-link a eth1 inet eth0
+if [ "${TOPO:-}" = switch ]; then
+	ip -n sw link add eth0 type bridge
+	for c in a:eth1 b:eth1 srv:eth0; do
+		link ${c%:*} ${c#*:} sw port_${c%:*}
+		ip -n sw link set dev port_${c%:*} master eth0 up
+	done
+else
+	link a mesh5g b mesh5g
+	link a eth1 inet eth0
+fi
 if [ "${TOPO:-}" = chain ]; then
 	link b mesh2g c mesh2g
 	link c mesh5g d mesh5g
 	link d eth1 inet2 eth0
-else
+elif [ "${TOPO:-}" != switch ]; then
 	link a mesh2g b mesh2g
 	link a ap5g wlan eth0
 	ip -n b link add eth1 type dummy
@@ -68,12 +79,6 @@ config wifi-iface 'default_radio1'
 	option device 'radio1'
 W
 sed -i "s/^PEERS=.*/PEERS=''/" /etc/yggbox/build.conf
-cd /etc/uci-defaults
-for f in 90-yggbox 91-yggbox-wlan; do ( . ./$f ) || echo "uci-defaults $f failed"; done
-uci commit
-mv /etc/config/wireless /tmp/wireless.done
-uci set network.mesh5g.device=mesh5g
-uci set network.mesh2g.device=mesh2g
 if [ -d /sys/class/net/eth1 ]; then
 uci set network.wan=interface
 uci set network.wan.device=eth1
@@ -85,7 +90,17 @@ uci set network.wan6.device=eth1
 uci set network.wan6.proto=static
 uci set network.wan6.ip6addr=2001:db8::2/64
 uci set network.wan6.ip6gw=2001:db8::1
+if [ -e /switch ]; then # nobody hands out addresses there
+uci set network.wan.proto=dhcp
+uci set network.wan6.proto=dhcpv6
+fi
 else uci -q delete network.wan; uci -q delete network.wan6; fi
+cd /etc/uci-defaults
+for f in 90-yggbox 91-yggbox-wlan; do ( . ./$f ) || echo "uci-defaults $f failed"; done
+uci commit
+mv /etc/config/wireless /tmp/wireless.done
+uci set network.mesh5g.device=mesh5g
+uci set network.mesh2g.device=mesh2g
 [ -d /sys/class/net/ap5g ] && uci add_list network.@device[0].ports=ap5g
 uci commit
 # Switch on forwarding as on a real boot, otherwise the blocking tests would be worthless
@@ -117,6 +132,7 @@ unpack() { # unpack the image to $T/<name>
 for b in $BOXES; do
 	unpack $b
 	cp "$T/start.sh" "$T/$b/start.sh"
+	[ "${TOPO:-}" != switch ] || touch "$T/$b/switch"
 	! declare -F prepare >/dev/null || prepare "$b"   # changes by the test before the start
 	ip netns exec $b sh -c "mount -t sysfs sysfs '$T/$b/sys' && exec chroot '$T/$b' /bin/sh /start.sh" >"$T/$b.log" 2>&1 &
 done
@@ -133,7 +149,7 @@ summary() {
 	fi
 	exit $fail
 }
-[ "${TOPO:-}" = chain ] && return 0
+[ -n "${TOPO:-}" ] && return 0
 check "boxes peer over both meshes" wait_for 20 two_links
 wait_for 15 sh -c "ip -n ca -6 addr show dev eth0 | grep -q 'inet6 3' && ip -n cb -6 addr show dev eth0 | grep -q 'inet6 3'"
 A="$(client_ip ca)"; B="$(client_ip cb)"
