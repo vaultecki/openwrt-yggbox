@@ -607,7 +607,10 @@ function find_neighbours() {
 
 function read_network() {
 	let bus = ubus.connect(), found = false;
-	for (let i in bus?.call('network.interface', 'dump')?.interface ?? []) {
+	let list = bus?.call('network.interface', 'dump')?.interface;
+	if (!list)
+		return bus?.disconnect();       // no answer says nothing about the network, keep what we know
+	for (let i in list) {
 		if (i.interface == 'ygg') {
 			own ??= ygg(i['ipv6-address']?.[0]?.address);
 			stuck = i.pending ? stuck ?? now() : null;
@@ -625,7 +628,7 @@ function read_network() {
 		bus.call('network.interface', 'up', { interface: 'ygg' });
 		stuck = null;
 	}
-	bus?.disconnect();
+	bus.disconnect();
 	if (found && !wan)
 		delete bad.direct;
 	wan = found;
