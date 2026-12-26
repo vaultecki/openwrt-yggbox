@@ -43,7 +43,7 @@ the same across the whole network. Changing them cuts the box off from everyone 
 | `po/` | translations of the LuCI page, one file per language |
 | `render.py` | checks the settings, fills in `files/` and converts the translations |
 | `build.sh` | fetches the ImageBuilder and builds |
-| `release.py` | builds and signs releases |
+| `release.py` | builds and signs [releases](updates.md#publishing-a-release) |
 | `tests/` | [test suites](testing.md) |
 | `doc/` | this documentation |
 

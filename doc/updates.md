@@ -30,19 +30,20 @@ version and, for each device, the file, size and SHA-256 checksum. The box insta
 ./release.py build    # builds all devices from the committed state and signs them
 ```
 
-Before the first release:
+`yggbox.toml` already contains the public key for the releases of this project. For your own releases, create a key and
+put it and your own `url` into `local.toml` under `[update]`, ideally before flashing any box. Boxes without your key
+have to be updated by hand once.
 
-- Enter the public key that `./release.py key` prints in `yggbox.toml`, ideally before flashing any box. Boxes without
-  the key have to be updated by hand once.
 - Keep a copy of the private key in a safe place. Anyone who has it can take over every box that trusts it. If the only
   key is lost, every box has to be updated by hand.
 - Set `iperf = false` under `[test]`. The build refuses to publish an open test port.
 
 Raise `version` in `yggbox.toml` for every release. `./release.py build` then prints the commands for a GitHub
 release. Boxes do not receive prereleases (`--prerelease`).
+As long as there is no stable release, they report "Update source not reachable".
 
-Versions are plain numbers, a suffix such as `-rc1` is not possible. Prereleases for testing are therefore called 0.0.x, and
-0.1.0 will be the first stable release. That way, test boxes recognise it as newer.
+Versions are plain numbers, a suffix such as `-rc1` is not possible. Prereleases for testing are therefore called 0.0.x
+and have to be installed by hand. 0.1.0 will be the first stable release. That way, test boxes recognise it as newer.
 
 From `local.toml` a release build uses only `[update]`, so your SSH keys do not end up in the image.
 

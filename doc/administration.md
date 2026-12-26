@@ -18,6 +18,8 @@ does not hand out any there. The home network of such a box can reach its admini
 The password is empty after flashing. Until you set one, LuCI offers nothing but the page for doing so. Set it right
 away: before that, anyone with a cable can. SSH also accepts the empty password until then, by cable only.
 
+The client Wi-Fi is open and called `open_ygg`, unless you set another name when [building](building.md#settings).
+
 ## The yggbox page
 
 It opens after login and is all you normally need. It follows the language set in LuCI, by default

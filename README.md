@@ -33,12 +33,15 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
 
 ## Quick start
 
+Download a [test image](https://github.com/vaultecki/openwrt-yggbox/releases) for the GL-MT3000, the GL-MT6000 or the Cudy
+AP3000 Outdoor, or build your own:
+
 ```
 cp local.toml.example local.toml   # optional: SSH keys, your own Wi-Fi name
 ./build.sh glinet_gl-mt3000        # one device; without an argument: all of them
 ```
 
-The images end up in `build/images/<device>/`. After flashing, connect a computer by cable and open
+Your own images end up in `build/images/<device>/`. After flashing, connect a computer by cable and open
 `http://[fd79:6762:6f78::1]/`. The password is empty, so set one first. Boxes with a single network port are
 [reached differently](doc/administration.md#access).
 

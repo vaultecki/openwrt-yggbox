@@ -99,9 +99,11 @@ def build():
         if d not in images:
             sys.exit(f"No sysupgrade image for {d}")
     sign(out, version, images, cfg["update"]["keys"])
+    # Boxes only see stable releases. 0.0.x is for testing and must not reach them by itself.
+    pre = " --prerelease" if version.startswith("0.0.") else ""
     print(f"\nDone: {out}\nTo publish it, for example on GitHub:\n"
           f"  git tag v{version} && git push origin v{version}\n"
-          f"  gh release create v{version} {out.relative_to(ROOT)}/* --title 'yggbox {version}'")
+          f"  gh release create v{version} {out.relative_to(ROOT)}/* --title 'yggbox {version}'{pre}")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Compatible hardware
 
-As of 25 December 2026, OpenWrt 25.12.7. **No device has been tested with yggbox itself yet, not even the
+As of 26 December 2026, OpenWrt 25.12.7. **No device has been tested with yggbox itself yet, not even the
 reference devices.** The ratings, including "recommended", are based on device data, package lists and driver source
 code.
 

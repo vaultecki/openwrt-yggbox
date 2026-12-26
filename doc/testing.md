@@ -11,8 +11,9 @@ virtual cables instead of radio. They need no root, but unprivileged user namesp
 tests/run.sh
 ```
 
-Programs, pages and service files (`files/usr/sbin`, `files/usr/share`, `files/www`, `files/etc/init.d`, `files/etc/yggbox`) are taken from the working directory, so changes
-there need no rebuild. Everything else comes from the image.
+Programs, pages and service files (`files/usr/sbin`, `files/usr/share`, `files/www`, `files/etc/init.d`,
+`files/etc/yggbox`) are taken from the working directory, so changes there need no rebuild. Everything else comes from
+the image. The exception is `tests/boot.sh`, see below.
 
 | Suite | Checks | Internet |
 |---|---|---|

@@ -6,7 +6,7 @@ The project began with a note, roughly: "I'm in the mood to tinker again. An ima
 As of 26 December 2026, the software for all milestones exists. "Virtual" means tested in [virtual boxes](testing.md).
 **No milestone is
 complete until it has passed on hardware, and so far none has.** The hardware tests start as soon as the devices are
-available.
+available, with the [prerelease 0.0.1](https://github.com/vaultecki/openwrt-yggbox/releases/tag/v0.0.1).
 
 | # | Milestone | Done when | Status |
 |---|---|---|---|
@@ -19,10 +19,9 @@ available.
 | 7 | LuCI page | status and the few settings needed | virtual |
 | 8 | Updates | a box installs a signed release and comes back with the same address | virtual, without flashing |
 
-## Before the first release
+## Before the first stable release (0.1.0)
 
 - pass the milestones on hardware
-- create the signing key and enter it in `yggbox.toml`
 - check the channel choice against the current rules, see [radio](radio.md)
 
 ## Open questions
