@@ -6,7 +6,7 @@ The project began with a note, roughly: "I'm in the mood to tinker again. An ima
 As of 26 December 2026, the software for all milestones exists. "Virtual" means tested in [virtual boxes](testing.md).
 **No milestone is
 complete until it has passed on hardware, and so far none has.** The hardware tests start as soon as the devices are
-available, with the [prerelease 0.0.4](https://github.com/vaultecki/openwrt-yggbox/releases/tag/v0.0.4).
+available, with the [prerelease 0.0.5](https://github.com/vaultecki/openwrt-yggbox/releases/tag/v0.0.5).
 
 | # | Milestone | Done when | Status |
 |---|---|---|---|

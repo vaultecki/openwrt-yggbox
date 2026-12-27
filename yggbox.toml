@@ -1,6 +1,6 @@
 # Settings for the yggbox image. Put your own changes in local.toml.
 
-version = "0.0.4"      # raise for every release, 0.0.x are prereleases for testing
+version = "0.0.5"      # raise for every release, 0.0.x are prereleases for testing
 
 [name]
 ssid = "open_ygg"      # name of the client Wi-Fi
