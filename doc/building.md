@@ -62,5 +62,6 @@ For a new language, copy `po/de.po`, translate it and add `luci-i18n-base-<langu
 
 1. Check the [requirements](hardware.md#requirements).
 2. Create `devices/<name>.toml` with `target` and `profile`. If the device has only one network port, add
-   `single_port`. If the target is new, add the ImageBuilder's checksum to `yggbox.toml`.
+   `single_port`. With a USB port, `usb = true` adds support for phones as internet connection. If the target is new,
+   add the ImageBuilder's checksum to `yggbox.toml`.
 3. Build, flash and work through the steps in [hardware](hardware.md#adding-a-device).

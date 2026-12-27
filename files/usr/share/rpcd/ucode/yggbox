@@ -34,6 +34,17 @@ function ask_ygg(request) {
 	return reply?.response;
 }
 
+// Interface that leads to the internet: wan, tether (phone by USB) or null
+function uplink() {
+	let best = null, all = null;
+	try { all = json(run('ubus call network.interface dump')); } catch (e) {}
+	for (let i in all?.interface ?? [])
+		for (let r in i.up ? i.route ?? [] : [])
+			if (r.mask == 0 && (r.target == '0.0.0.0' || r.target == '::') && (!best || (r.metric ?? 0) < best.metric))
+				best = { name: replace(i.interface, /6$/, ''), metric: r.metric ?? 0 };
+	return best?.name;
+}
+
 function meshname(address) {
 	let out = '', bits = 0, val = 0;
 	for (let b in iptoarr(address) ?? []) {
@@ -132,7 +143,7 @@ function status() {
 		meshname: self?.address ? meshname(self.address) : null,
 		public_peers: uci.get('network', 'ygg', 'public_peers') != '0',
 		boxes: map(sort(keys(boxes)), (a) => ({ address: a, links: boxes[a] })),
-		peers, radios, tor: gate
+		peers, radios, tor: gate, uplink: uplink()
 	};
 }
 

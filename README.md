@@ -13,7 +13,8 @@ Flash a box, put it up, and it joins: boxes find each other over a wireless mesh
   services.
 - **Nothing central.** If the internet goes down, the local network keeps working.
 - **The operator's IP address stays out of it.** Guests never reach the internet through it directly.
-- **Boxes without internet access** find a neighbour that shares its Tor access and its clock.
+- **Boxes without internet access** find a neighbour that shares its Tor access and its clock, or use a phone
+  [by USB](doc/administration.md#a-phone-as-internet-connection).
 
 ```
 client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ────────> Yggdrasil ──┬─ 802.11s ──> other boxes

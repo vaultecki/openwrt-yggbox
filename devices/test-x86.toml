@@ -2,3 +2,4 @@
 target = "x86/64"
 profile = "generic"
 test_only = true
+usb = true

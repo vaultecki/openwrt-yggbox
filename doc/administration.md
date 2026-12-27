@@ -20,6 +20,25 @@ away: before that, anyone with a cable can. SSH also accepts the empty password 
 
 The client Wi-Fi is open and called `open_ygg`, unless you set another name when [building](building.md#settings).
 
+## A phone as internet connection
+
+Boxes with a USB port (GL-MT3000 and GL-MT6000, not the Cudy) can use the mobile connection of a phone:
+
+1. Connect the phone to the USB port of the box with a data cable.
+2. Android: Settings → Network → Hotspot and tethering → USB tethering. iPhone: switch on the personal hotspot and
+   confirm that the phone trusts the computer.
+3. The status page shows "Phone by USB" as internet connection.
+
+- As long as it is plugged in, the phone is preferred over the WAN port, even if both work. For IPv6 both may be used.
+- The same rules apply as at the WAN port: clients get out only through Tor or Yggdrasil, and the phone does not reach
+  the administration.
+- **Mind your data volume.** Tor for the clients of this box, and by default also for boxes without internet access,
+  runs through the phone. You can switch off sharing on the settings page. Yggdrasil traffic of others can pass through
+  as well, unless you switch off public peers.
+- Mobile modems that act as a USB network card should work too.
+
+Tested in a virtual box with a simulated USB network device only, not with a real phone.
+
 ## The yggbox page
 
 It opens after login and is all you normally need. It follows the language set in LuCI, by default
@@ -28,7 +47,7 @@ that of the browser: English, or German through [po/de.po](../po/de.po).
 | Status | Settings |
 |---|---|
 | neighbours at the WAN port, in LAN and Wi-Fi and in the mesh, with signal and active path | name of the box |
-| the box's Yggdrasil address, network and Meshname | internet connection: DHCP, PPPoE, static or none |
+| internet connection in use, the box's Yggdrasil address, network and Meshname | internet connection: DHCP, PPPoE, static or none |
 | Tor: ready or not, path in use, clock checked or not, known gateways | public Yggdrasil peers on/off |
 | radio: channel, radar block, wrong channel | share Tor access on/off |
 | version, search for and install updates | automatic updates on/off |

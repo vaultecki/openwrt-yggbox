@@ -21,6 +21,11 @@ PACKAGES = [
     "tor", "ucode-mod-socket", "ucode-mod-uloop", "ucode-mod-ubus",
     "kmod-nft-bridge", "iw", "iperf3", "tcpdump-mini", "curl",
 ]
+# Phones as internet connection (USB tethering). usbmuxd is for iPhones.
+USB_PACKAGES = [
+    "kmod-usb3", "kmod-usb-net-rndis", "kmod-usb-net-cdc-ether", "kmod-usb-net-cdc-ncm",
+    "kmod-usb-net-ipheth", "usbmuxd",
+]
 
 
 def merge(base, extra, path=""):
@@ -173,7 +178,8 @@ def main():
     write_translations(overlay / "usr/lib/lua/luci/i18n")
 
     env, base_env = environment(cfg), environment(base)
-    fixed = {"YGGBOX_VERSION": cfg["version"], "DEVICE": device_name, "SINGLE_PORT": dev.get("single_port", "")}
+    fixed = {"YGGBOX_VERSION": cfg["version"], "DEVICE": device_name, "SINGLE_PORT": dev.get("single_port", ""),
+             "USB": int(dev.get("usb", False))}
     conf = overlay / "etc/yggbox"
     # The last line applies the differences that 90-yggbox took over from local.image
     (conf / "build.conf").write_text(
@@ -192,7 +198,7 @@ def main():
         "VERSION": version, "TARGET": target, "PROFILE": dev["profile"],
         "SHA256": cfg["openwrt"]["sha256"][target],
         "IB": f"openwrt-imagebuilder-{version}-{target.replace('/', '-')}.Linux-x86_64",
-        "PACKAGES": " ".join(PACKAGES + dev.get("packages", [])),
+        "PACKAGES": " ".join(PACKAGES + (USB_PACKAGES if dev.get("usb") else []) + dev.get("packages", [])),
     }
     (out / "build.env").write_text("".join(f"{k}={shlex.quote(v)}\n" for k, v in build.items()))
 

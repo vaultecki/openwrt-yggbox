@@ -50,6 +50,8 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
 
 ## Firewall rules
 
+"WAN" also means a [phone at the USB port](administration.md#a-phone-as-internet-connection).
+
 Principle: if Tor or Yggdrasil fails, there is no connection rather than a direct one.
 
 | From | To | Rule |

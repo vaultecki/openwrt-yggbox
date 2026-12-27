@@ -120,9 +120,10 @@ web() {
 	done
 }
 is "client at c surfs over Tor" '"IsTor":true' web cc
-speed() {
-	local a; a="$(ip netns exec "$1" python3 "$H" query $ADM speed.cloudflare.com)"
-	ip netns exec "$1" curl -sm 30 --resolve "speed.cloudflare.com:443:[${a#0 }]" -o /dev/null -w '%{size_download}' 'https://speed.cloudflare.com/__down?bytes=5000000'
+speed() { # the beginning of a large file, from a server that does not lock out Tor
+	local a h=downloads.openwrt.org; a="$(ip netns exec "$1" python3 "$H" query $ADM $h)"
+	ip netns exec "$1" curl -sm 40 -r 0-4999999 --resolve "$h:443:[${a#0 }]" -o /dev/null -w '%{size_download}' \
+		"https://$h/releases/25.12.7/targets/mediatek/filogic/openwrt-imagebuilder-25.12.7-mediatek-filogic.Linux-x86_64.tar.zst"
 }
 is "5 MB arrive completely through the proxy" '^5000000$' speed cc
 

@@ -209,8 +209,11 @@ def console(serial, listen, log):
     srv.listen(5)
     out = open(log, "wb", buffering=0)
     job, buf, n, end, tail, ready = None, b"", 0, 0, b"", False
-    prompt = False
+    prompt, asked = False, 0
     while True:
+        if prompt and time.time() - asked > 2:      # the first one can get lost
+            c.sendall(b"\n")
+            asked = time.time()
         for s in select.select([c] + ([srv] if ready and not job else []), [], [], 0.5)[0]:
             if s is c:
                 data = c.recv(65536)
@@ -226,16 +229,14 @@ def console(serial, listen, log):
                         job.close()
                         job = None
                 elif b"activate this console" in tail:
-                    c.sendall(b"\n")
-                    tail = b""
-                    prompt = True
+                    tail, prompt = b"", True
                 elif prompt and (b":~#" in tail or b":/#" in tail):
                     prompt = False
                     ready = True
             else:
                 job = srv.accept()[0]
                 n, buf, end = n + 1, b"", time.time() + 10
-                cmd = job.recv(65536).decode()
+                cmd = job.recv(65536).decode().replace("\t", " ")     # tabs would start the completion
                 # The markers are put together by the shell, so the echo of the input does not match
                 c.sendall(f"\n(echo '<<''{n}'; {cmd}\n) 2>/dev/null; echo '>>''{n}'\n".encode())
         if job and "; reboot" in cmd:
@@ -243,6 +244,8 @@ def console(serial, listen, log):
             job, ready = None, False
         if job:
             a, b = buf.find(b"<<%d" % n), buf.find(b">>%d" % n)
+            if b < 0 and time.time() > end:
+                c.sendall(b"\x03")      # whatever hangs must not block the next command
             if b >= 0 or time.time() > end:
                 try:
                     if b >= 0:

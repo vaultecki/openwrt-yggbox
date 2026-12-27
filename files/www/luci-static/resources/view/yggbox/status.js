@@ -33,6 +33,10 @@ function ms(latency) {
 	return latency ? '%d ms'.format(Math.max(1, Math.round(latency / 1e6))) : '–';
 }
 
+function uplink(name) {
+	return { wan: _('WAN port'), tether: _('Phone by USB') }[name] ?? name ?? _('none');
+}
+
 function torState(t) {
 	if (!t)
 		return _('The yggbox-gate service does not respond');
@@ -101,6 +105,7 @@ function updates(s) {
 function render(s) {
 	const t = s.tor, up = s.peers.filter(p => p.up).length;
 	const net = [
+		[ _('Internet connection'), uplink(s.uplink) ],
 		[ _('Ygg address'), s.address ?? _('Yggdrasil is not running') ],
 		[ _('Network for clients'), s.subnet ?? '–' ],
 		[ _('Names of devices here'), s.meshname ? _('<device>') + '.' + s.meshname : '–' ],

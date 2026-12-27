@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 ecki
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Depending on the phone, its network device is called usb0, eth2 or something else. Give it a fixed
+# name that the configuration can refer to. Phones are recognised by their driver, an idea from
+# YggMesh (https://github.com/ed-asriyan/YggMesh).
+[ "$ACTION" = add ] || exit 0
+case "$(readlink "/sys/class/net/$DEVICENAME/device/driver")" in
+	*/rndis_host|*/cdc_ether|*/cdc_ncm|*/ipheth) ;;
+	*) exit 0;;
+esac
+[ "$DEVICENAME" != tether ] || exit 0
+if [ -e /sys/class/net/tether ]; then
+	logger -t yggbox "Ignoring $DEVICENAME, there already is a phone at the USB port"
+	exit 0
+fi
+ip link set dev "$DEVICENAME" down
+ip link set dev "$DEVICENAME" name tether && logger -t yggbox "Phone connected by USB ($DEVICENAME)"

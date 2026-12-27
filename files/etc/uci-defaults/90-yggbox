@@ -224,6 +224,25 @@ set firewall.ygb_mgmt_wan.target='ACCEPT'
 EOF
 fi
 
+# A phone at the USB port. Its device always gets the name "tether", see hotplug.d/net/10-yggbox-tether.
+# It is preferred over the WAN port, as nobody switches on tethering by accident. This only applies
+# to IPv4: for IPv6, odhcp6c sets the metrics by itself.
+for i in tether tether6; do uci -q delete "network.$i"; done
+if [ "$USB" = 1 ]; then
+	uci -q batch <<EOF
+set network.tether=interface
+set network.tether.device='tether'
+set network.tether.proto='dhcp'
+set network.tether.metric='10'
+set network.tether6=interface
+set network.tether6.device='tether'
+set network.tether6.proto='dhcpv6'
+set network.tether6.reqprefix='no'
+EOF
+	! uci -q get network.wan >/dev/null || [ -n "$(uci -q get network.wan.metric)" ] ||
+		uci set network.wan.metric=20
+fi
+
 # Boxes and servers on the same switch find each other, even if it has no internet connection.
 # The cable is preferred over radio.
 wan="$(uci -q get network.wan.device)"

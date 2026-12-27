@@ -28,13 +28,9 @@ available, with the [prerelease 0.0.4](https://github.com/vaultecki/openwrt-yggb
 
 ## After the first hardware tests
 
-Both ideas come from [YggMesh](https://github.com/ed-asriyan/YggMesh), a related project under the MIT license. If we use
-its code, its copyright notice has to be kept.
+This idea comes from [YggMesh](https://github.com/ed-asriyan/YggMesh), a related project under the MIT license. If we
+use its code, its copyright notice has to be kept.
 
-- **Internet connection over USB tethering.** A phone at the USB port as an uplink, for boxes without a cable connection.
-  This needs USB network drivers for Android and iPhone in the image, and a WAN interface that appears when a phone is
-  plugged in. The new interface must be behind the same locks as the WAN port, so that nothing gets past Tor. Only for
-  devices with a USB port, which the Cudy does not have.
 - **Choosing public peers automatically.** So far the image contains a fixed list. YggMesh fetches lists of public peers
   from several servers, keeps those that a majority of them reports, measures their response times and uses the fastest.
   Peers that fail are replaced while Yggdrasil keeps running, so the mesh stays connected. To be decided for yggbox:
@@ -49,6 +45,8 @@ its code, its copyright notice has to be kept.
 - Readable names through ALFIS? Suggestion: later, after measuring how much RAM it needs.
 - Upgrading single packages with `apk` can overwrite our modified Yggdrasil script. A stuck interface is then freed by
   yggbox-gate, but mesh priorities and the switch for public peers stop working. Should yggbox prevent that?
+- Do [Android phones and iPhones](administration.md#a-phone-as-internet-connection) work at the USB port? In the virtual
+  test it was a simulated device.
 - Do real phones and laptops [move between boxes](architecture.md) as smoothly as the client in the virtual test? To be
   tried with two boxes. Clients of the previous box stay unreachable for up to six minutes, because the device still takes
   them for local.

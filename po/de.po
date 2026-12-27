@@ -137,6 +137,12 @@ msgstr "wird nicht angeboten"
 msgid "Network"
 msgstr "Netz"
 
+msgid "Phone by USB"
+msgstr "Telefon über USB"
+
+msgid "none"
+msgstr "keine"
+
 msgid "Direct neighbours"
 msgstr "Direkte Nachbarn"
 
