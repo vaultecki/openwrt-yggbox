@@ -1,6 +1,6 @@
 # Compatible hardware
 
-As of 26 December 2026, OpenWrt 25.12.7. **No device has been tested with yggbox itself yet, not even the
+As of 27 December 2026, OpenWrt 25.12.7. **No device has been tested with yggbox itself yet, not even the
 reference devices.** The ratings, including "recommended", are based on device data, package lists and driver source
 code.
 
@@ -11,6 +11,7 @@ code.
 | Wi-Fi | 802.11s and access point at the same time on 2.4 and 5 GHz, DFS | MediaTek with the `mt76` driver | mesh and client Wi-Fi run in parallel |
 | RAM | 256 MB | 512 MB or more | Tor and Yggdrasil run all the time |
 | Flash | 128 MB | 128 MB or more | room for Tor, Yggdrasil and updates |
+| USB port | not needed | one | for a [phone as internet connection](administration.md#a-phone-as-internet-connection) |
 | OpenWrt | image in 25.12 | | the generator uses the official ImageBuilder |
 
 RAM and flash are estimates until we have measured them on real hardware.
@@ -22,8 +23,8 @@ point can share a radio.
 
 | Device | CPU | RAM | Flash | Profile | Note |
 |---|---|---|---|---|---|
-| **GL.iNet GL-MT3000** (Beryl AX) | 2 × 1.3 GHz | 512 MB | 256 MB | `glinet_gl-mt3000` | reference device; small, 5 V over USB-C |
-| **GL.iNet GL-MT6000** (Flint 2) | 4 × 2.0 GHz | 1 GB | eMMC | `glinet_gl-mt6000` | reference device for many clients |
+| **GL.iNet GL-MT3000** (Beryl AX) | 2 × 1.3 GHz | 512 MB | 256 MB | `glinet_gl-mt3000` | reference device; small, 5 V over USB-C; USB port for a phone |
+| **GL.iNet GL-MT6000** (Flint 2) | 4 × 2.0 GHz | 1 GB | eMMC | `glinet_gl-mt6000` | reference device for many clients; USB port for a phone |
 | OpenWrt One | 2 × 1.3 GHz | 1 GB | 256 MB + 16 MB | `openwrt_one` | USB-C (PD) or PoE |
 | Cudy TR3000 v1 | 2 × 1.3 GHz | 512 MB | 128 or 256 MB | `cudy_tr3000-v1`, `cudy_tr3000-256mb-v1` | 5 V over USB-C; choose the profile by flash size |
 | Cudy WR3000P v1 | 2 × 1.3 GHz | 512 MB | 128 MB | `cudy_wr3000p-v1` | also over PoE |

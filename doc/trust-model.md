@@ -47,7 +47,8 @@ addresses of devices that join and leave. An operator can also record more at an
 - Devices without IPv6 do not work. Neither do programs with hard-coded IPv4 addresses, because Tor only translates
   names.
 - UDP does not go through Tor, so QUIC, VoIP, many games and VPNs do not work. The box itself provides NTP.
-- The internet provider of a box with a WAN connection sees that Tor and Yggdrasil are in use.
+- The internet provider of a box with a WAN connection sees that Tor and Yggdrasil are in use. With a phone at the USB
+  port, that is its mobile provider.
 - At its WAN port, a box announces its Yggdrasil key so that neighbours find it. Everyone in that network can see it and
   connect to its Yggdrasil, as in the mesh.
 - Only the local network works entirely without outside infrastructure. Tor needs its directory servers, and distant

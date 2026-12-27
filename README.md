@@ -24,7 +24,7 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
 ```
 
 > [!WARNING]
-> **Hardware tests are still pending.** As of 26 December 2026, no yggbox image has ever been flashed to or booted on
+> **Hardware tests are still pending.** As of 27 December 2026, no yggbox image has ever been flashed to or booted on
 > a real router. The software is implemented and tested in virtual boxes only. Wi-Fi, mesh, radar detection, booting
 > and flashing updates are all unproven. The
 > [0.0.x releases](https://github.com/vaultecki/openwrt-yggbox/releases) are prereleases for testing.

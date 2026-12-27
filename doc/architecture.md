@@ -109,6 +109,7 @@ Base: OpenWrt 25.12.7 with the official ImageBuilder.
 | Separating Wi-Fi from administration | `kmod-nft-bridge` | marks packets in the bridge |
 | Administration | `luci` | not included by the ImageBuilder by default |
 | Downloading updates | `curl` | through Tor |
+| Phone by USB | `kmod-usb-net-*`, `usbmuxd` | only on devices with a USB port; `usbmuxd` is for iPhones |
 
 yggbox adds these programs:
 
@@ -120,4 +121,5 @@ yggbox adds these programs:
 | [yggbox-update](../files/usr/sbin/yggbox-update) | [signed updates](updates.md) |
 | [yggbox-guard](../files/etc/init.d/yggbox-guard) | emergency firewall if the normal one does not load |
 | [yggbox-tor-state](../files/etc/init.d/yggbox-tor-state) | keeps Tor's entry guards across reboots |
+| [10-yggbox-tether](../files/etc/hotplug.d/net/10-yggbox-tether) | gives the network device of a phone a fixed name |
 | [status service](../files/usr/share/rpcd/ucode/yggbox) | data for the [LuCI page](administration.md) |
