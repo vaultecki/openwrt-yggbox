@@ -1,7 +1,8 @@
 # Tor and time without internet access
 
 > **Not yet tested on hardware.** Finding, sharing and switching gateways is tested with virtual boxes and the live Tor network.
-> Setting the clock is not. See the [roadmap](roadmap.md).
+> A box with its own internet connection sets its clock in the virtual test since 0.0.6. Earlier versions did not, which
+> showed on the first real router. Setting it from other boxes is untested. See the [roadmap](roadmap.md).
 
 In a community network many boxes have no internet connection of their own. Each box still runs its own Tor client.
 The service [yggbox-gate](../files/usr/sbin/yggbox-gate) finds a way out for it.

@@ -24,9 +24,9 @@ client ──Wi-Fi/LAN──> yggbox ──┬─ 200::/7 ───────�
 ```
 
 > [!WARNING]
-> **Hardware tests are still pending.** As of 27 December 2026, no yggbox image has ever been flashed to or booted on
-> a real router. The software is implemented and tested in virtual boxes only. Wi-Fi, mesh, radar detection, booting
-> and flashing updates are all unproven. The
+> **Hardware tests have only just begun.** On 30 December 2026, yggbox ran on a real router for the first time: 0.0.4
+> on a GL.iNet GL-MT3000. Client Wi-Fi, name resolution and internet through Tor work there. Mesh, radar detection,
+> USB tethering, updates on a device and long-term use are still unproven and tested in virtual boxes at most. The
 > [0.0.x releases](https://github.com/vaultecki/openwrt-yggbox/releases) are prereleases for testing.
 >
 > If you try it anyway, use a device you can recover through its bootloader, and do not mount it out of reach. What is
@@ -47,7 +47,7 @@ Your own images end up in `build/images/<device>/`. After flashing, connect a co
 [reached differently](doc/administration.md#access).
 
 Routers that should work are listed in [hardware](doc/hardware.md). The reference devices are the GL.iNet GL-MT3000
-and GL-MT6000. None of them has been tested yet.
+and GL-MT6000. So far, only the GL-MT3000 has been tried, and only briefly.
 
 ## Before you put one up
 

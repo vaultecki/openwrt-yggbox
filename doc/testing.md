@@ -1,6 +1,6 @@
 # Testing
 
-> **Not yet tested on hardware.** All suites run in virtual boxes. Passing them does not show that an image works on a
+> **Hardware tests have only just begun.** All suites run in virtual boxes. Passing them does not show that an image works on a
 > router, see [what the tests do not cover](#what-the-tests-do-not-cover).
 
 The tests run virtual boxes: the real OpenWrt root file system of the image in Linux network namespaces, connected by

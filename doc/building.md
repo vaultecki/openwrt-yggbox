@@ -1,6 +1,6 @@
 # Building
 
-> **Not yet tested on hardware.** The images build, but none has been booted on a router so far. See the [roadmap](roadmap.md).
+> **Hardware tests have only just begun.** So far, only the image for the GL-MT3000 has been booted on a router. See the [roadmap](roadmap.md).
 
 ```
 ./build.sh                    # all devices in devices/

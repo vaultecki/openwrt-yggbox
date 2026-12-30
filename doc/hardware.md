@@ -1,7 +1,7 @@
 # Compatible hardware
 
-As of 27 December 2026, OpenWrt 25.12.7. **No device has been tested with yggbox itself yet, not even the
-reference devices.** The ratings, including "recommended", are based on device data, package lists and driver source
+As of 30 December 2026, OpenWrt 25.12.7. **Only the GL.iNet GL-MT3000 has run yggbox so far**, with 0.0.4: client Wi-Fi,
+name resolution and internet through Tor work, the mesh has not been tried. No other device has been tested. The ratings, including "recommended", are based on device data, package lists and driver source
 code.
 
 ## Requirements
@@ -23,7 +23,7 @@ point can share a radio.
 
 | Device | CPU | RAM | Flash | Profile | Note |
 |---|---|---|---|---|---|
-| **GL.iNet GL-MT3000** (Beryl AX) | 2 × 1.3 GHz | 512 MB | 256 MB | `glinet_gl-mt3000` | reference device; small, 5 V over USB-C; USB port for a phone |
+| **GL.iNet GL-MT3000** (Beryl AX) | 2 × 1.3 GHz | 512 MB | 256 MB | `glinet_gl-mt3000` | reference device, first test passed; small, 5 V over USB-C; USB port for a phone |
 | **GL.iNet GL-MT6000** (Flint 2) | 4 × 2.0 GHz | 1 GB | eMMC | `glinet_gl-mt6000` | reference device for many clients; USB port for a phone |
 | OpenWrt One | 2 × 1.3 GHz | 1 GB | 256 MB + 16 MB | `openwrt_one` | USB-C (PD) or PoE |
 | Cudy TR3000 v1 | 2 × 1.3 GHz | 512 MB | 128 or 256 MB | `cudy_tr3000-v1`, `cudy_tr3000-256mb-v1` | 5 V over USB-C; choose the profile by flash size |
