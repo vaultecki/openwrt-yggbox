@@ -7,6 +7,7 @@
 # SLOW=1 emulates the CPU, which makes it about as busy as a small router on a cold boot.
 # Needs qemu-system-x86_64, tcpdump and dnsmasq, and /dev/kvm to be quick. Before: ./build.sh test-x86
 . "$(dirname "$(readlink -f "$0")")/vm.sh"
+ip netns exec inet python3 $H ntpd 2001:db8::1 3600 &
 
 s=$SECONDS
 check "first boot" booted
@@ -15,6 +16,10 @@ for p in yggdrasil tor odhcpd uhttpd dropbear yggbox-dns yggbox-gate ntpd crond;
 	check "$p is running" wait_for 20 box_is "pgrep -f $p >/dev/null && echo yes" yes
 done
 check "WAN gets its address" wait_for 20 box_is "ip -4 addr show dev eth1 | grep -c 198.51.100." 1
+# The clock of the box is an hour behind. ntpd starts before the WAN has DNS servers.
+hour_ahead() { local d=$(($(box 'date +%s' | tail -n1) - $(date +%s))); [ $d -gt 3500 ] && [ $d -lt 3700 ]; }
+check "box finds a time server and sets its clock" wait_for 40 hour_ahead
+check "and passes the time on" wait_for 90 sh -c "ip netns exec ca python3 $H ntp fd79:6762:6f78::1 | grep -qE 'stratum [1-9] offset 3(599|600|601)\$'"
 check "firewall is loaded, with all parts" box_is 'for t in "inet fw4" "ip6 yggbox_tor" "bridge yggbox"; do nft list table $t >/dev/null && echo $t; done | wc -l' 3
 check "no emergency firewall" box_is 'nft list tables | grep -c emergency' 0
 check "routing lock is in place" box_is 'echo $(ip -6 rule | grep -cE "^3270[0-5]:") $(ip -4 rule | grep -cE "^3270[05]:")' "6 2"

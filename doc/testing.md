@@ -21,7 +21,7 @@ the image. The exceptions are `tests/boot.sh` and `tests/tether.sh`, see below.
 | `tests/switch.sh` | two boxes and a server with Yggdrasil on one switch, without internet, DHCP or mesh: they find each other and clients reach the server; cable preferred, mesh takes over when it is unplugged; a server in the LAN and a laptop in the Wi-Fi with their own Yggdrasil, the laptop moves to the other box | no |
 | `tests/roam.sh` | an ordinary client moves between two boxes without noticing: internet and DNS continue at once, also with its old address | no |
 | `tests/nested.sh` | the WAN port of a box in the LAN of another: they find each other, DNS keeps working, an ordinary router is still accepted | no |
-| `tests/boot.sh` | the image boots in QEMU with all its start scripts, while a client keeps trying to get past Tor and the WAN is recorded from power-on; key survives a reboot; broken firewall rules | no |
+| `tests/boot.sh` | the image boots in QEMU with all its start scripts, while a client keeps trying to get past Tor and the WAN is recorded from power-on; an hour too slow, the clock is set from a time server; key survives a reboot; broken firewall rules | no |
 | `tests/tether.sh` | the image in QEMU with a USB network device in place of a phone: plugging in, unplugging, restart, preferred over the WAN, nothing gets past Tor, the phone does not reach the box | no |
 | `tests/tor.sh` | resolver, `.meshname`, `.onion`, browsing through Tor, no leaks at the WAN port | yes |
 | `tests/hostile.sh` | a neighbour that invents gateways, a gateway that fails repeatedly, clients that flood the resolver, a Tor that hangs | no |
@@ -61,7 +61,7 @@ Then open `http://127.0.0.1:8080/cgi-bin/luci/`. User `root`, empty password.
 
 - radio: Wi-Fi, mesh, range, radar detection. `tests/luci.sh` uses made-up radio data.
 - booting on a router and flashing. `tests/boot.sh` boots a PC image without Wi-Fi.
-- setting the clock, which is not allowed in a namespace
+- setting the clock from other boxes, which is not allowed in a namespace. `tests/boot.sh` covers it with an own internet connection
 - PPPoE, transmit power and power consumption
 - the pages themselves: `tests/luci.sh` checks their data, but does not operate them
 

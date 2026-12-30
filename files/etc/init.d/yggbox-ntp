@@ -21,6 +21,9 @@ start_service() {
 		procd_append_param command -p "$server"
 	done
 	procd_set_param respawn 3600 5 0
+	# The jail keeps the DNS servers it was started with, at boot usually none. If they have
+	# changed, a reload starts ntpd again.
+	procd_set_param file /tmp/resolv.conf.d/resolv.conf.auto
 	if [ -x /sbin/ujail ] && [ -e /etc/capabilities/ntpd.json ]; then
 		procd_add_jail ntpd ubus
 		procd_add_jail_mount /usr/sbin/ntpd-hotplug
@@ -38,4 +41,8 @@ start_service() {
 
 service_triggers() {
 	procd_add_reload_trigger system
+	procd_add_reload_interface_trigger wan
+	procd_add_reload_interface_trigger wan6
+	procd_add_reload_interface_trigger tether
+	procd_add_reload_interface_trigger tether6
 }

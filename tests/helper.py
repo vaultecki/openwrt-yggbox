@@ -348,6 +348,19 @@ def ntp(server):
     print("stratum", r[1], "offset", round(struct.unpack(">I", r[40:44])[0] - 2208988800 - time.time()))
 
 
+def ntpd(address, offset):
+    """Time server whose clock is off by the given number of seconds."""
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.bind((address, 123))
+    while True:
+        q, peer = s.recvfrom(100)
+        t = struct.pack(">Q", int((time.time() + int(offset) + 2208988800) * 2**32))
+        try:
+            s.sendto(b"\x24\x01\x06\xec" + bytes(8) + b"TEST" + t + q[40:48] + t + t, peer)
+        except OSError:  # during boot, the box may ask from an address without a way back
+            pass
+
+
 def dhcpv6():
     """Stateless DHCPv6 request, prints the offered time servers (option 56)."""
     s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
@@ -470,4 +483,4 @@ def many(server, prefix, count):
     print(len(select.select(socks, [], [], 0)[0]))
 
 
-{"neighbour": neighbour, "fake_tor": fake_tor, "names": names, "many": many, "redirect": redirect, "console": console, "sh": sh, "count": count, "refused": refused, "spray": spray, "raw": raw, "flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])
+{"neighbour": neighbour, "fake_tor": fake_tor, "names": names, "many": many, "redirect": redirect, "console": console, "sh": sh, "count": count, "refused": refused, "spray": spray, "raw": raw, "flood": flood, "hold": hold, "web": web, "transparent": transparent, "ntp": ntp, "ntpd": ntpd, "dhcpv6": dhcpv6, "connect": connect, "proxy": connect_proxy, "forward": forward, "mdns": mdns, "query": query}[sys.argv[1]](*sys.argv[2:])

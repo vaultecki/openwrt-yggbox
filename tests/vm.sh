@@ -45,7 +45,7 @@ ip -n ca -6 route add default via $ROUTER dev eth0 metric 1
 
 ip netns exec inet dnsmasq --no-daemon --user=root --conf-file=/dev/null --no-resolv --no-hosts --pid-file= \
 	--dhcp-leasefile=$T/leases --interface=eth0 --dhcp-range=198.51.100.50,198.51.100.99 \
-	--dhcp-range=2001:db8::,ra-stateless --enable-ra >"$T/dnsmasq.log" 2>&1 &
+	--dhcp-range=2001:db8::,ra-stateless --enable-ra --address=/pool.ntp.org/198.51.100.1 --address=/pool.ntp.org/2001:db8::1 >"$T/dnsmasq.log" 2>&1 &
 ip netns exec inet tcpdump -Z root -U -ni eth0 -w "$T/wan.pcap" 2>/dev/null &
 ip netns exec ca python3 $H spray 900 7777 2001:db8::1 198.51.100.1 2>"$T/spray.log" &
 
