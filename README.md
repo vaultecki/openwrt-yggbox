@@ -54,7 +54,8 @@ and GL-MT6000. None of them has been tested yet.
 - Anyone may join, including people with bad intentions. Devices behind a box are reachable from the whole
   Yggdrasil network and need their own firewall.
 - The Wi-Fi is open. Anyone nearby can read what applications do not encrypt themselves.
-- Tor hides the IP address but does not make anyone anonymous. Use Tor Browser for that.
+- Tor hides the IP address but does not make anyone anonymous. Tor Browser and OnionShare, which bring their own Tor,
+  [do not connect behind a box](doc/name-resolution.md#programs-with-their-own-tor) without extra settings.
 
 The [trust model](doc/trust-model.md) explains who can do what, and lists the known limits.
 

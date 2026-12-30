@@ -49,10 +49,36 @@ a possible later option.
 - If a public name points to a Yggdrasil address, the destination sees the client's Yggdrasil address. A website can
   use this to link a visit through Tor to that address.
 - Firefox blocks `.onion` itself until `network.dns.blockDotOnion` is set to `false`. Other programs do the same
-  (RFC 7686). Tor Browser works reliably.
+  (RFC 7686). Tor Browser is no way around this, see [below](#programs-with-their-own-tor).
 - A browser with its own DNS over HTTPS still goes through Tor, but knows neither `.onion` nor `.meshname`. The box
   rejects DNS over TLS (port 853).
 - Tor resolves only A, AAAA and PTR, so there are no MX, TXT or SRV records.
 - mDNS stays within the LAN and is not forwarded into the mesh.
 - One device can have at most 40 queries waiting at the same time and send about 100 per second. Beyond that it gets
   `SERVFAIL` or no answer.
+
+## Programs with their own Tor
+
+Tor Browser and OnionShare do not use the box's Tor. They start one of their own, and with its default settings it
+**does not connect** behind a box:
+
+- It contacts Tor relays by their IPv4 addresses, and there is no IPv4 in the LAN.
+- IPv6 does not help. The box sends the connection through Tor, and Tor exits refuse
+  [connections back to relays](https://spec.torproject.org/param-spec.html) (`allow-network-reentry`).
+
+Tested on 30 December 2026 with the Tor program and the built-in bridges of Tor Browser 16.0.4, behind a virtual box
+and through the live Tor network. The browser itself and OnionShare were not tested.
+
+| Connection | Result |
+|---|---|
+| default | fails, no IPv4 |
+| relays by IPv6 only | fails, the exits close the connection |
+| built-in bridge obfs4 | fails, its bridges have IPv4 addresses |
+| built-in bridge Snowflake | fails, it needs UDP |
+| built-in bridge meek | connects, because it uses HTTPS to a name |
+
+So in Tor Browser, choose the built-in bridge **meek** in the connection settings. It is slow, because everything goes
+through Tor twice. The Tor Project advises against Tor through Tor in general.
+
+An ordinary browser needs none of this and reaches websites through the box's Tor. It lacks Tor Browser's protection
+against fingerprinting, though, and the operator of the box can see which sites are visited.

@@ -40,6 +40,20 @@ use its code, its copyright notice has to be kept.
   - The fixed list should stay as a fallback, so that the network does not depend on these servers.
   - Switching off public peers has to switch this off as well.
 
+## Ideas
+
+Not decided and not scheduled.
+
+- **Tor Browser without detours.** Programs with their own Tor [do not connect](name-resolution.md#programs-with-their-own-tor)
+  behind a box by default. Boxes already offer each other a proxy that only connects to Tor relays. It could be opened
+  to the box's own LAN and Wi-Fi as well. In Tor Browser, one would enter `[fd79:6762:6f78::1]:9055` as HTTP/HTTPS
+  proxy, the same at every box. Traffic would go through Tor only once, and the operator of the box could not see which
+  sites are visited. In a virtual test, the Tor program from Tor Browser connected through the proxy of another box.
+  To be solved:
+  - A box without internet access has to pass these connections on to its gateway.
+  - The limits per node have to work for devices in the LAN too.
+  - The operator's switch for sharing Tor access: should it apply here as well?
+
 ## Open questions
 
 - Readable names through ALFIS? Suggestion: later, after measuring how much RAM it needs.

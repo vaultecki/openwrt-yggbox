@@ -11,7 +11,7 @@ protect themselves.
 | Box providing the time | give boxes without internet access a wrong time | the box compares every time with the signed [Tor directory](tor-and-time.md#time) and ignores what does not fit. Up to a day ahead and about three hours behind go unnoticed. Until Tor has connected for the first time, the box may try a wrong time for about half a minute |
 | Guest using your Tor access | reach Tor relays through the operator's connection | relays only, limited connections, can be switched off. The internet sees the address of a Tor exit |
 | Whoever built or published the image | everything the operator can do, on every box with that image, and again with every update | [build the image yourself](building.md), with your own key and update source |
-| Operator of the box you use | see everything that is not encrypted end to end, and change the software | HTTPS, Tor Browser, Yggdrasil on your own device |
+| Operator of the box you use | see everything that is not encrypted end to end, and change the software | HTTPS, Yggdrasil on your own device. Tor Browser only [with a bridge](name-resolution.md#programs-with-their-own-tor) |
 | Another client on the same box | pose as a third client and read or change its traffic with others in the LAN (forged neighbour discovery) | the box prevents clients from posing as the router, but not as each other. HTTPS or SSH between devices, or a direct Yggdrasil connection |
 | Someone within radio range | read the open Wi-Fi, or set up one with the same name but without Tor | the same. The name "open_ygg" proves nothing |
 
@@ -43,7 +43,8 @@ addresses of devices that join and leave. An operator can also record more at an
   using many of them can still use up the totals, so that other boxes get no answers. The box itself and its LAN keep
   working.
 - Transparent Tor hides the IP address but does not make anyone anonymous. Browser fingerprints, logins and app
-  identifiers remain. Use Tor Browser for anonymity.
+  identifiers remain. Tor Browser protects against much of that, but behind a box it does not connect
+  [without extra settings](name-resolution.md#programs-with-their-own-tor).
 - Devices without IPv6 do not work. Neither do programs with hard-coded IPv4 addresses, because Tor only translates
   names.
 - UDP does not go through Tor, so QUIC, VoIP, many games and VPNs do not work. The box itself provides NTP.
